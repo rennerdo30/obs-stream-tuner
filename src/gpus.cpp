@@ -14,6 +14,16 @@ using Microsoft::WRL::ComPtr;
 
 namespace {
 
+// "Microsoft Basic Render Driver" does not always carry the software flag.
+constexpr UINT kMicrosoftVendorId = 0x1414;
+constexpr UINT kBasicRenderDeviceId = 0x8c;
+
+bool isSoftware(const DXGI_ADAPTER_DESC1 &desc)
+{
+	return (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) ||
+	       (desc.VendorId == kMicrosoftVendorId && desc.DeviceId == kBasicRenderDeviceId);
+}
+
 int64_t toInt64(LUID luid)
 {
 	return (static_cast<int64_t>(luid.HighPart) << 32) | luid.LowPart;
@@ -58,7 +68,7 @@ std::vector<Gpu> listGpus()
 	ComPtr<IDXGIAdapter1> adapter;
 	for (UINT i = 0; factory->EnumAdapters1(i, adapter.ReleaseAndGetAddressOf()) == S_OK; ++i) {
 		DXGI_ADAPTER_DESC1 desc{};
-		if (FAILED(adapter->GetDesc1(&desc)) || (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE))
+		if (FAILED(adapter->GetDesc1(&desc)) || isSoftware(desc))
 			continue;
 		Gpu gpu;
 		gpu.index = i;

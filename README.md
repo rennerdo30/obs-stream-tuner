@@ -18,7 +18,7 @@ OBS on Windows can run on any graphics card, but has no setting for it. This plu
 
 To change it later, open **Tools > Choose graphics card** in OBS.
 
-Needs OBS 31 or newer (64-bit) on Windows 10 or 11.
+Needs OBS 31.1 or newer (64-bit) on Windows 10 or 11.
 
 ## Good to know
 

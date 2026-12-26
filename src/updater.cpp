@@ -24,7 +24,6 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
-#include <mutex>
 #include <thread>
 
 namespace fs = std::filesystem;
@@ -38,7 +37,8 @@ constexpr const wchar_t *kLatestReleaseUrl =
 constexpr const char *kDownloadPrefix = "https://github.com/rennerdo30/obs-gpu-select/releases/download/v";
 constexpr const char *kSetupName = "/obs-gpu-select-setup.exe";
 constexpr const wchar_t *kDownloadName = L"obs-gpu-select-update-setup.exe";
-constexpr int kTimeoutMs = 10000;
+// Also the longest OBS can be held up when it closes during a request.
+constexpr int kTimeoutMs = 5000;
 constexpr DWORD kHttpOk = 200;
 constexpr size_t kMaxReleaseBytes = 1024 * 1024;
 constexpr size_t kMaxSetupBytes = 64 * 1024 * 1024;
@@ -65,36 +65,6 @@ struct InternetHandle {
 std::thread worker;
 std::atomic<bool> working = false;
 std::atomic<bool> cancelled = false;
-std::mutex requestMutex;
-HINTERNET activeRequest = nullptr; // closed from another thread to cancel
-
-// Lets another thread close the request while this one blocks in WinHTTP.
-class ActiveRequest {
-public:
-	explicit ActiveRequest(HINTERNET handle)
-	{
-		std::lock_guard lock(requestMutex);
-		activeRequest = handle;
-	}
-	~ActiveRequest()
-	{
-		std::lock_guard lock(requestMutex);
-		if (activeRequest)
-			WinHttpCloseHandle(activeRequest);
-		activeRequest = nullptr;
-	}
-	ActiveRequest(const ActiveRequest &) = delete;
-	ActiveRequest &operator=(const ActiveRequest &) = delete;
-};
-
-void cancelRequest()
-{
-	cancelled = true;
-	std::lock_guard lock(requestMutex);
-	if (activeRequest)
-		WinHttpCloseHandle(activeRequest);
-	activeRequest = nullptr;
-}
 
 using Sink = std::function<bool(const char *data, size_t size)>;
 
@@ -118,18 +88,18 @@ bool download(const std::wstring &url, size_t limit, const Sink &sink)
 	if (!connection)
 		return false;
 	// Redirects from HTTPS to HTTP are refused by default.
-	HINTERNET const request = WinHttpOpenRequest(connection.handle, L"GET", path.c_str(), nullptr,
-						     WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-						     WINHTTP_FLAG_SECURE);
-	if (!request)
+	const InternetHandle requestHandle(WinHttpOpenRequest(connection.handle, L"GET", path.c_str(), nullptr,
+							      WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+							      WINHTTP_FLAG_SECURE));
+	if (!requestHandle)
 		return false;
-	const ActiveRequest active(request);
+	HINTERNET const request = requestHandle.handle;
 
 	DWORD status = 0;
 	DWORD statusSize = sizeof(status);
 	if (cancelled ||
 	    !WinHttpSendRequest(request, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) ||
-	    !WinHttpReceiveResponse(request, nullptr) ||
+	    cancelled || !WinHttpReceiveResponse(request, nullptr) || cancelled ||
 	    !WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
 				 WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize, WINHTTP_NO_HEADER_INDEX)) {
 		LOG(LOG_WARNING, "Update request failed: %lu", GetLastError());
@@ -251,7 +221,7 @@ void installUpdate(QPointer<QWidget> parent, const Release &release)
 	progress->setAutoReset(false);
 	progress->setMinimumDuration(0);
 	progress->setValue(0);
-	QObject::connect(progress, &QProgressDialog::canceled, progress, [] { cancelRequest(); });
+	QObject::connect(progress, &QProgressDialog::canceled, progress, [] { cancelled = true; });
 
 	const bool started = startWorker([parent, release, progress = QPointer(progress)] {
 		const fs::path setup = downloadSetup(release, [&](int percent) {
@@ -273,6 +243,10 @@ void installUpdate(QPointer<QWidget> parent, const Release &release)
 					progress->close();
 				if (userCancelled)
 					return;
+				if (isObsBusy()) { // started while the download ran
+					QMessageBox::information(parent, text("Title"), text("Busy"));
+					return;
+				}
 				if (setup.empty() || !restartObsWithUpdate(setup.wstring(), sha256))
 					QMessageBox::warning(parent, text("Title"), text("Update.Failed"));
 			},
@@ -335,7 +309,7 @@ void checkForUpdate(QWidget *parentWidget, bool reportResult)
 
 void stopUpdater()
 {
-	cancelRequest();
+	cancelled = true;
 	if (worker.joinable())
 		worker.join();
 }

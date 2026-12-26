@@ -14,6 +14,7 @@ BEGIN
     IDS_RESET_FAILED  "The reset did not work because the OBS settings could not be changed."
     IDS_UPDATE_FAILED "The update was not installed. The version you have keeps working."
     IDS_START_FAILED  "OBS could not be opened again. Please open it yourself."
+    IDS_CLOSE_TIMEOUT "OBS did not close, so nothing was changed. Please close OBS and try again."
 END
 
 LANGUAGE LANG_GERMAN, SUBLANG_GERMAN
@@ -27,4 +28,5 @@ BEGIN
     IDS_RESET_FAILED  "Das Zurücksetzen hat nicht geklappt, weil sich die OBS-Einstellungen nicht ändern ließen."
     IDS_UPDATE_FAILED "Das Update wurde nicht installiert. Deine bisherige Version funktioniert weiter."
     IDS_START_FAILED  "OBS ließ sich nicht wieder öffnen. Bitte öffne es selbst."
+    IDS_CLOSE_TIMEOUT "OBS hat sich nicht geschlossen, deshalb wurde nichts geändert. Bitte schließe OBS und versuche es noch einmal."
 END

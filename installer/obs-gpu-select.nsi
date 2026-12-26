@@ -18,11 +18,13 @@
 Unicode true
 ManifestDPIAware true
 RequestExecutionLevel admin
+AllowSkipFiles off ; a file that cannot be replaced has to fail the update
 SetCompressor /SOLID lzma
 
 !include MUI2.nsh
 !include LogicLib.nsh
 !include FileFunc.nsh
+!include WordFunc.nsh
 !include x64.nsh
 
 !define PRODUCT "GPU Select for OBS"
@@ -30,6 +32,8 @@ SetCompressor /SOLID lzma
 !define HELPER "bin\64bit\${PLUGIN}-helper.exe"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PLUGIN}"
 !define WEBSITE "https://github.com/rennerdo30/obs-gpu-select"
+; The Qt version in older ones cannot load the plugin.
+!define MIN_OBS 31001 ; major * 1000 + minor
 !define WAIT_STEP_MS 500
 !define WAIT_STEPS 60
 
@@ -52,10 +56,10 @@ Var ObsExe
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "$(OpenObs)"
 !define MUI_FINISHPAGE_RUN_FUNCTION OpenObs
-!define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishShow
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishShow
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
@@ -73,6 +77,10 @@ LangString ObsOpen ${LANG_ENGLISH} "OBS is still open. Please close it, then cli
 LangString ObsOpen ${LANG_GERMAN} "OBS ist noch offen. Bitte schließe es und klicke dann auf Wiederholen."
 LangString ObsMissing ${LANG_ENGLISH} "OBS was not found on this PC. Please install OBS first (obsproject.com).$\r$\n$\r$\nIf you have OBS from Steam or in another folder, you can continue. Continue anyway?"
 LangString ObsMissing ${LANG_GERMAN} "OBS wurde auf diesem PC nicht gefunden. Bitte installiere zuerst OBS (obsproject.com).$\r$\n$\r$\nHast du OBS über Steam oder in einem anderen Ordner, kannst du weitermachen. Trotzdem fortfahren?"
+LangString ObsTooOld ${LANG_ENGLISH} "Your OBS is too old for this plugin. Please update OBS first (Help > Check for Updates), then open this setup again."
+LangString ObsTooOld ${LANG_GERMAN} "Dein OBS ist zu alt für dieses Plugin. Bitte aktualisiere zuerst OBS (Hilfe > Nach Updates suchen) und öffne dieses Setup dann noch einmal."
+LangString ResetFailed ${LANG_ENGLISH} "The graphics card setting of OBS could not be reset. If OBS does not start, install the plugin again and choose another card."
+LangString ResetFailed ${LANG_GERMAN} "Die Grafikkarten-Einstellung von OBS ließ sich nicht zurücksetzen. Falls OBS nicht startet, installiere das Plugin noch einmal und wähle eine andere Karte."
 LangString Needs64Bit ${LANG_ENGLISH} "This plugin needs 64-bit Windows."
 LangString Needs64Bit ${LANG_GERMAN} "Dieses Plugin braucht ein 64-Bit-Windows."
 LangString ResetName ${LANG_ENGLISH} "Reset OBS graphics card"
@@ -119,6 +127,10 @@ Function ${un}WaitForObs
     Call ${un}IsInUse
   ${EndIf}
   ${If} $0 == 0
+    StrCpy $1 "$INSTDIR\${HELPER}"
+    Call ${un}IsInUse
+  ${EndIf}
+  ${If} $0 == 0
     Return
   ${EndIf}
   IfSilent wait
@@ -147,6 +159,17 @@ Function .onInit
   ${If} $ObsExe == ""
     MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$(ObsMissing)" /SD IDYES IDYES +2
     Abort
+  ${Else}
+    ${GetFileVersion} "$ObsExe" $0
+    ${WordFind} "$0" "." "+1" $1
+    ${WordFind} "$0" "." "+2" $2
+    IntOp $1 $1 * 1000
+    IntOp $1 $1 + $2
+    ${If} $1 < ${MIN_OBS}
+      MessageBox MB_ICONEXCLAMATION "$(ObsTooOld)" /SD IDOK
+      SetErrorLevel 3
+      Quit
+    ${EndIf}
   ${EndIf}
 FunctionEnd
 
@@ -172,6 +195,15 @@ FunctionEnd
 
 Section "Install"
   Call WaitForObs
+  SetOutPath "$INSTDIR"
+  ; Normal users may create files below %ProgramData%. Not here: the
+  ; uninstaller starts the helper from this folder as administrator.
+  nsExec::Exec '"$SYSDIR\icacls.exe" "$INSTDIR" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX'
+  Pop $0
+  ${If} $0 != 0
+    SetErrorLevel 4
+    Abort
+  ${EndIf}
   SetOutPath "$INSTDIR\bin\64bit"
   File "${SRC}\bin\64bit\${PLUGIN}.dll"
   File "${SRC}\bin\64bit\${PLUGIN}-helper.exe"
@@ -203,7 +235,10 @@ SectionEnd
 Section "Uninstall"
   Call un.WaitForObs
   ; Without the plugin nobody could change the hidden setting back.
-  ExecWait '"$INSTDIR\${HELPER}" reset --quiet'
+  ExecWait '"$INSTDIR\${HELPER}" reset --signed-in-user' $0
+  ${If} $0 != 0
+    MessageBox MB_ICONEXCLAMATION "$(ResetFailed)" /SD IDOK
+  ${EndIf}
   Delete "$INSTDIR\bin\64bit\${PLUGIN}.dll"
   Delete "$INSTDIR\bin\64bit\${PLUGIN}-helper.exe"
   RMDir "$INSTDIR\bin\64bit"

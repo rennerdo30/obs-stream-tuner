@@ -66,7 +66,10 @@ void checkChosenGpu()
 		settings.gpuName.clear();
 		saveSettings(settings);
 		saveAdapterIndex(kDefaultAdapterIndex);
-		QMessageBox::information(mainWindow(), text("Title"), text("GpuGone").arg(name));
+		if (active && active->index == kDefaultAdapterIndex)
+			QMessageBox::information(mainWindow(), text("Title"), text("GpuGone").arg(name));
+		else // on another card, or on the slow software renderer
+			askForRestart(text("GpuGone.Restart").arg(name));
 		return;
 	}
 	if (chosen == active)

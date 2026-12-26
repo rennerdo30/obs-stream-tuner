@@ -17,6 +17,12 @@
 
 namespace fs = std::filesystem;
 
+bool isObsBusy()
+{
+	return obs_frontend_streaming_active() || obs_frontend_recording_active() ||
+	       obs_frontend_replay_buffer_active() || obs_frontend_virtualcam_active();
+}
+
 namespace {
 
 constexpr const wchar_t *kHelperName = L"obs-gpu-select-helper.exe";
@@ -54,6 +60,8 @@ std::wstring obsCommandLine()
 
 bool closeObsWithHelper(const fs::path &helper, const std::wstring &job)
 {
+	if (isObsBusy())
+		return false;
 	// The helper takes everything after " -- " as the OBS command line.
 	std::wstring command = quoteArgument(helper.wstring()) + L" " + job + L" -- " + obsCommandLine();
 	STARTUPINFOW startup{};
@@ -72,12 +80,6 @@ bool closeObsWithHelper(const fs::path &helper, const std::wstring &job)
 }
 
 } // namespace
-
-bool isObsBusy()
-{
-	return obs_frontend_streaming_active() || obs_frontend_recording_active() ||
-	       obs_frontend_replay_buffer_active() || obs_frontend_virtualcam_active();
-}
 
 bool restartObs()
 {

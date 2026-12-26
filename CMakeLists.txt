@@ -55,7 +55,9 @@ set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_nam
 # A separate program because all three jobs need OBS to be closed.
 add_executable(obs-gpu-select-helper WIN32 helper/main.cpp helper/helper.rc src/core.cpp src/sha256.cpp)
 target_include_directories(obs-gpu-select-helper PRIVATE src helper)
-target_link_libraries(obs-gpu-select-helper PRIVATE bcrypt shell32 ole32 user32)
+target_link_libraries(obs-gpu-select-helper PRIVATE bcrypt shell32 ole32 user32 advapi32)
+# It can run as administrator, so it must not load DLLs from its own folder.
+target_link_options(obs-gpu-select-helper PRIVATE /DEPENDENTLOADFLAG:0x800)
 target_compile_definitions(obs-gpu-select-helper PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 set_property(TARGET obs-gpu-select-helper PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 install(TARGETS obs-gpu-select-helper RUNTIME DESTINATION "${CMAKE_PROJECT_NAME}/bin/64bit")

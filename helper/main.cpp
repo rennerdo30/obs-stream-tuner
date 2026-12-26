@@ -2,7 +2,7 @@
 // Does the jobs that need OBS to be closed:
 //   restart <pid> -- <OBS command line>
 //   update <pid> <setup.exe> <sha256> -- <OBS command line>
-//   reset [--quiet]
+//   reset [--quiet | --signed-in-user]
 #include "core.hpp"
 #include "resource.h"
 #include "sha256.hpp"
@@ -22,6 +22,7 @@ namespace {
 
 constexpr DWORD kCloseTimeoutMs = 2 * 60 * 1000; // the user may still answer a question from OBS
 constexpr DWORD kSetupTimeoutMs = 5 * 60 * 1000;
+constexpr DWORD kResetTimeoutMs = 30 * 1000;
 constexpr const wchar_t *kObsProcess = L"obs64.exe";
 constexpr std::wstring_view kCommandSeparator = L" -- ";
 
@@ -163,13 +164,53 @@ int reset(bool quiet)
 	return ok ? 0 : 1;
 }
 
+// The uninstaller runs as administrator, possibly with another account than the
+// person using the PC. Starts "reset --quiet" with the rights of the desktop.
+int resetForSignedInUser()
+{
+	DWORD pid = 0;
+	GetWindowThreadProcessId(GetShellWindow(), &pid);
+	HANDLE const shell = pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) : nullptr;
+	HANDLE shellToken = nullptr;
+	HANDLE token = nullptr;
+	PROCESS_INFORMATION process{};
+	if (shell && OpenProcessToken(shell, TOKEN_DUPLICATE, &shellToken) &&
+	    DuplicateTokenEx(shellToken,
+			     TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_DUPLICATE | TOKEN_ADJUST_DEFAULT |
+				     TOKEN_ADJUST_SESSIONID,
+			     nullptr, SecurityImpersonation, TokenPrimary, &token)) {
+		std::wstring self(MAX_PATH, L'\0');
+		self.resize(GetModuleFileNameW(nullptr, self.data(), MAX_PATH));
+		std::wstring command = quoteArgument(self) + L" reset --quiet";
+		STARTUPINFOW startup{};
+		startup.cb = sizeof(startup);
+		if (!CreateProcessWithTokenW(token, LOGON_WITH_PROFILE, self.c_str(), command.data(), 0, nullptr,
+					     nullptr, &startup, &process))
+			process = {};
+	}
+	for (HANDLE const handle : {token, shellToken, shell}) {
+		if (handle)
+			CloseHandle(handle);
+	}
+	if (!process.hProcess)
+		return reset(true); // no desktop, so this account is the only one there is
+	DWORD exitCode = 1;
+	if (WaitForSingleObject(process.hProcess, kResetTimeoutMs) == WAIT_OBJECT_0)
+		GetExitCodeProcess(process.hProcess, &exitCode);
+	CloseHandle(process.hThread);
+	CloseHandle(process.hProcess);
+	return static_cast<int>(exitCode);
+}
+
 int restart(const std::vector<std::wstring> &arguments, const std::wstring &obsCommand)
 {
 	const bool update = arguments.size() == 4 && arguments[0] == L"update";
 	if (obsCommand.empty() || (!update && arguments.size() != 2))
 		return 1;
-	if (!waitForExit(wcstoul(arguments[1].c_str(), nullptr, 10)))
-		return 1; // the user decided to keep OBS open
+	if (!waitForExit(wcstoul(arguments[1].c_str(), nullptr, 10))) {
+		message(IDS_CLOSE_TIMEOUT, MB_ICONWARNING);
+		return 1;
+	}
 	if (update) {
 		const std::string hash = fs::path(arguments[3]).string();
 		if (!runSetup(arguments[2], hash))
@@ -202,7 +243,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 	if (arguments.empty())
 		return 1;
 	if (arguments[0] == L"reset")
-		return reset(arguments.size() > 1 && arguments[1] == L"--quiet");
+	{
+		const std::wstring option = arguments.size() > 1 ? arguments[1] : L"";
+		return option == L"--signed-in-user" ? resetForSignedInUser() : reset(option == L"--quiet");
+	}
 	if (arguments[0] == L"restart" || arguments[0] == L"update")
 		return restart(arguments, obsCommand);
 	return 1;

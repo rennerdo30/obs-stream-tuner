@@ -1,12 +1,14 @@
 # Installs a real OBS and the plugin, checks that OBS loads it, and uninstalls.
 # CI ONLY: it changes the machine it runs on.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Setup)
+param(
+    [Parameter(Mandatory)][string]$Setup,
+    [Parameter(Mandatory)][string]$ObsVersion,
+    [Parameter(Mandatory)][string]$ObsHash
+)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'test-installer.ps1 runs only on disposable CI runners.' }
 
-$obsVersion = '33.0.3'
-$obsHash = '700BE33C01468C2A1E43820BBCC49BA914F570F0F82250022BB680FBA43B2A67'
 $obsUrl = "https://github.com/obsproject/obs-studio/releases/download/$obsVersion/OBS-Studio-$obsVersion-Windows-x64-Installer.exe"
 $obs = Join-Path $env:ProgramFiles 'obs-studio\bin\64bit\obs64.exe'
 $plugin = Join-Path $env:ProgramData 'obs-studio\plugins\obs-gpu-select'
@@ -47,6 +49,8 @@ foreach ($i in 1, 2) {
     Assert ((Test-Path $dll) -and (Test-Path $helper)) 'Plugin files missing'
     Assert ((Get-ItemProperty $key).DisplayVersion -eq $version) 'Wrong version in Installed apps'
 }
+$writable = (Get-Acl $plugin).Access | Where-Object { $_.IdentityReference -like '*\Users' -and $_.FileSystemRights -match 'Write|Create|Modify|FullControl' }
+Assert (!$writable) 'Normal users can write to the plugin folder'
 
 Write-Host '3. OBS loads the plugin'
 New-Item -ItemType Directory -Force $config | Out-Null
