@@ -5,6 +5,7 @@
 #include "log.hpp"
 #include "restart.hpp"
 #include "settings.hpp"
+#include "slow-capture-warning.hpp"
 #include "updater.hpp"
 
 #include <obs-frontend-api.h>
@@ -82,17 +83,32 @@ void checkChosenGpu()
 void finishedLoading()
 {
 	checkChosenGpu();
+	scheduleSlowCaptureCheck();
 	if (loadSettings().checkForUpdates)
 		QTimer::singleShot(kUpdateCheckDelayMs, mainWindow(), [] { checkForUpdate(mainWindow(), false); });
 }
 
 void frontendEvent(enum obs_frontend_event event, void *)
 {
-	if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING)
+	switch (event) {
+	case OBS_FRONTEND_EVENT_FINISHED_LOADING:
 		// Queued, so that a message box does not hold up OBS itself.
 		QTimer::singleShot(0, mainWindow(), finishedLoading);
-	else if (event == OBS_FRONTEND_EVENT_EXIT)
+		break;
+	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:
+	case OBS_FRONTEND_EVENT_STREAMING_STOPPED:
+	case OBS_FRONTEND_EVENT_RECORDING_STOPPED:
+	case OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPED:
+	case OBS_FRONTEND_EVENT_VIRTUALCAM_STOPPED:
+		scheduleSlowCaptureCheck();
+		break;
+	case OBS_FRONTEND_EVENT_EXIT:
+		stopSlowCaptureWarning();
 		stopUpdater();
+		break;
+	default:
+		break;
+	}
 }
 
 } // namespace
@@ -108,6 +124,7 @@ void obs_module_post_load()
 	const std::vector<Gpu> gpus = listGpus();
 	const Gpu *const active = findGpuByLuid(gpus, currentRenderLuid());
 	startGameCaptureAdaption(loadSettings().adaptGameCapture && active && !active->mainMonitor);
+	startSlowCaptureWarning();
 	obs_frontend_add_event_callback(frontendEvent, nullptr);
 	obs_frontend_add_tools_menu_item(
 		obs_module_text("Menu"), [](void *) { showGpuDialog(); }, nullptr);

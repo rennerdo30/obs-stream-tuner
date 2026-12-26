@@ -23,7 +23,7 @@ Needs OBS 31.1 or newer (64-bit) on Windows 10 or 11.
 ## Good to know
 
 - **Updates:** the plugin looks for a new version when OBS starts and installs it with one click. It never asks while you are streaming or recording. You can turn this off in the same window.
-- **Game capture:** normally OBS can only capture games on its own graphics card, or with its slow *Multi-adapter Compatibility* option. The plugin sends the picture from card to card with Direct3D 12 instead, and your normal game capture sources use that by themselves. If it does not work on your PC, the plugin switches the slow option on, and off again when it is no longer needed. Leave the option off yourself, or the fast way is not used.
+- **Game capture:** normally OBS can only capture games on its own graphics card, or with its slow *SLI/Crossfire Capture Mode (Slow)* option. The plugin sends the picture from card to card with Direct3D 12 instead, and your normal game capture sources use that by themselves. If it does not work on your PC, the plugin switches the slow option on, and off again when it is no longer needed. If you switched the option on yourself, the plugin tells you and offers to switch it off.
 - **Frame rate:** copying the picture still costs a little performance. If a game runs worse than before, try the other card.
 - **OBS does not start any more?** This can happen after a graphics card was removed. Open **Reset OBS graphics card** from the Start menu. (It resets a normal OBS installation, not a portable one.)
 - **Uninstall:** in Windows under *Installed apps*. OBS then uses its default card again.

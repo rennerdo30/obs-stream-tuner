@@ -43,6 +43,8 @@ target_sources(
     src/settings.hpp
     src/sha256.cpp
     src/sha256.hpp
+    src/slow-capture-warning.cpp
+    src/slow-capture-warning.hpp
     src/updater.cpp
     src/updater.hpp
 )

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Makes the normal OBS game capture work across two GPUs without its slow
-// "Multi-adapter Compatibility" mode.
+// Makes the normal OBS game capture work across two GPUs without the option
+// "SLI/Crossfire Capture Mode (Slow)".
 //
 // Game capture opens the game's texture with gs_texture_open_shared(), which
 // fails when OBS uses another GPU. For this one plugin inside OBS that call is

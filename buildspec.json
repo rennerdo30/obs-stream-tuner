@@ -27,7 +27,7 @@
     },
     "name": "obs-gpu-select",
     "displayName": "GPU Select for OBS",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "author": "rennerdo30",
     "website": "https://github.com/rennerdo30/obs-gpu-select",
     "email": "support@renner.dev"

@@ -5,7 +5,6 @@
 #include "log.hpp"
 
 #include <obs-module.h>
-#include <obs.hpp>
 
 #include <atomic>
 #include <cstring>
@@ -19,22 +18,18 @@ namespace {
 constexpr const char *kGameCaptureId = "game_capture";
 constexpr const char *kCompatibilityKey = "sli_compatibility"; // name used by OBS
 constexpr const char *kSetByUsKey = "obs_gpu_select_compatibility";
+constexpr const char *kKeepKey = "obs_gpu_select_keep_compatibility";
 
 std::atomic<bool> adaptionNeeded = false;
 bool fastCaptureRunning = false; // UI thread only
 bool fastCaptureFailed = false;  // UI thread only
+bool fastCaptureInUse = false;   // UI thread only
 
 // While OBS loads a scene collection, it restores the private settings only
 // after "source_create" and drops a mark made there. Such sources wait here for
 // "source_load", which follows the restore.
 std::mutex changedMutex;
 std::set<std::string> changedOnCreate;
-
-bool isGameCapture(obs_source_t *source)
-{
-	const char *const id = obs_source_get_unversioned_id(source);
-	return id && std::strcmp(id, kGameCaptureId) == 0;
-}
 
 bool adaptSource(obs_source_t *source)
 {
@@ -55,7 +50,7 @@ bool adaptSource(obs_source_t *source)
 	obs_data_set_bool(change, kCompatibilityKey, needed);
 	obs_source_update(source, change);
 	obs_data_set_bool(ours, kSetByUsKey, needed);
-	LOG(LOG_INFO, "Game capture '%s': multi-adapter compatibility %s", obs_source_get_name(source),
+	LOG(LOG_INFO, "Game capture '%s': slow SLI/Crossfire mode %s", obs_source_get_name(source),
 	    needed ? "on" : "off");
 	return true;
 }
@@ -97,7 +92,8 @@ void useCompatibility(void *)
 {
 	if (std::exchange(fastCaptureFailed, true))
 		return;
-	LOG(LOG_WARNING, "Fast game capture failed, using multi-adapter compatibility until OBS restarts");
+	LOG(LOG_WARNING, "Fast game capture failed, using the slow SLI/Crossfire mode until OBS restarts");
+	fastCaptureInUse = false;
 	adaptionNeeded = true;
 	obs_enum_sources(adaptEach, nullptr);
 }
@@ -111,10 +107,63 @@ void chooseMethod(bool needed)
 	} else if (fastCaptureRunning) {
 		enableFastCapture(needed);
 	}
-	adaptionNeeded = needed && (!fastCaptureRunning || fastCaptureFailed);
+	fastCaptureInUse = needed && fastCaptureRunning && !fastCaptureFailed;
+	adaptionNeeded = needed && !fastCaptureInUse;
+}
+
+bool collectSlow(void *param, obs_source_t *source)
+{
+	if (!isGameCapture(source))
+		return true;
+	OBSDataAutoRelease settings = obs_source_get_settings(source);
+	OBSDataAutoRelease ours = obs_source_get_private_settings(source);
+	if (!obs_data_get_bool(settings, kCompatibilityKey))
+		obs_data_erase(ours, kKeepKey); // ask again if it is switched on later
+	else if (!obs_data_get_bool(ours, kKeepKey))
+		static_cast<std::vector<OBSSource> *>(param)->emplace_back(source);
+	return true;
 }
 
 } // namespace
+
+bool isGameCapture(const obs_source_t *source)
+{
+	const char *const id = obs_source_get_unversioned_id(source);
+	return id && std::strcmp(id, kGameCaptureId) == 0;
+}
+
+std::vector<OBSSource> slowGameCaptures()
+{
+	std::vector<OBSSource> sources;
+	if (fastCaptureInUse)
+		obs_enum_sources(collectSlow, &sources);
+	return sources;
+}
+
+std::string slowOptionName()
+{
+	std::string name = "SLI/Crossfire";
+	obs_properties_t *const properties = obs_get_source_properties(kGameCaptureId);
+	obs_property_t *const option = properties ? obs_properties_get(properties, kCompatibilityKey) : nullptr;
+	if (option && obs_property_description(option))
+		name = obs_property_description(option);
+	obs_properties_destroy(properties);
+	return name;
+}
+
+void answerSlowGameCapture(obs_source_t *source, bool switchOff)
+{
+	LOG(LOG_INFO, "Game capture '%s': the user %s", obs_source_get_name(source),
+	    switchOff ? "switched the slow mode off" : "keeps the slow mode");
+	if (switchOff) {
+		OBSDataAutoRelease change = obs_data_create();
+		obs_data_set_bool(change, kCompatibilityKey, false);
+		obs_source_update(source, change);
+	} else {
+		OBSDataAutoRelease ours = obs_source_get_private_settings(source);
+		obs_data_set_bool(ours, kKeepKey, true);
+	}
+}
 
 void startGameCaptureAdaption(bool needed)
 {
