@@ -10,6 +10,8 @@ struct Settings {
 	bool adaptGameCapture = true;
 	bool checkForUpdates = true;
 	bool introShown = false;
+	bool adaptBitrate = true;
+	int maximumBitrate = 0; // kbit/s, 0 = automatic
 };
 
 Settings loadSettings();

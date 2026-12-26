@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0
+
+- New name: *GPU Select for OBS* is now *Stream Tuner for OBS*. Installed versions update as usual.
+- The bitrate of a running stream now follows your internet connection: down before frames are lost, and back up to the limit of your platform when the connection recovers. It is on by default and works with every encoder that allows it, including AMD and NVIDIA.
+- The window shows live how good the connection is, or why a stream cannot be adapted.
+
 ## 1.2.0
 
 - Warns if the option *SLI/Crossfire Capture Mode (Slow)* is switched on in a game capture although the plugin has a faster way, and switches it off with one click. It never asks while you are streaming or recording.

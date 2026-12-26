@@ -33,6 +33,8 @@ jobs:
         run: cmake --preset windows-x64
       - name: Build
         run: cmake --build --preset windows-x64
+      - name: Build the NVIDIA test
+        run: cmake --build --preset windows-x64 --target nvidia-test
       - name: Unit tests
         run: ctest --preset windows-x64
       - name: Package
@@ -42,6 +44,11 @@ jobs:
         with:
           name: setup
           path: artifacts/obs-gpu-select-setup.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nvidia-test
+          path: build_x64/RelWithDebInfo/nvidia-test.exe
           if-no-files-found: error
 
   # The oldest and the newest supported OBS.
@@ -85,6 +92,10 @@ jobs:
         with:
           name: setup
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nvidia-test
+          path: dist
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -96,5 +107,5 @@ jobs:
             --arg sha256 "$(sha256sum dist/obs-gpu-select-setup.exe | cut -d' ' -f1)" \
             --argjson size "$(stat -c %s dist/obs-gpu-select-setup.exe)" \
             '{version: $version, sha256: $sha256, size: $size}' > dist/update.json
-          gh release create "$GITHUB_REF_NAME" dist/obs-gpu-select-setup.exe dist/update.json --verify-tag \
-            --title "GPU Select for OBS $version" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" dist/obs-gpu-select-setup.exe dist/nvidia-test.exe dist/update.json --verify-tag \
+            --title "Stream Tuner for OBS $version" --notes-file notes.md

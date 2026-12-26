@@ -1,5 +1,5 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
-; Windows setup for GPU Select for OBS (NSIS 3). Built by scripts/package.ps1:
+; Windows setup for Stream Tuner for OBS (NSIS 3). Built by scripts/package.ps1:
 ;   makensis /DVERSION=1.0.0 /DSRC=<staged plugin> /DOUTFILE=<file> installer\obs-gpu-select.nsi
 ;
 ; Installs to %ProgramData%\obs-studio\plugins\obs-gpu-select, the folder OBS
@@ -27,11 +27,12 @@ SetCompressor /SOLID lzma
 !include WordFunc.nsh
 !include x64.nsh
 
-!define PRODUCT "GPU Select for OBS"
+!define PRODUCT "Stream Tuner for OBS"
+; The first name of the project. Changing it would leave the old plugin installed.
 !define PLUGIN "obs-gpu-select"
 !define HELPER "bin\64bit\${PLUGIN}-helper.exe"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PLUGIN}"
-!define WEBSITE "https://github.com/rennerdo30/obs-gpu-select"
+!define WEBSITE "https://github.com/rennerdo30/obs-stream-tuner"
 ; The Qt version in older ones cannot load the plugin.
 !define MIN_OBS 31001 ; major * 1000 + minor
 !define WAIT_STEP_MS 500
@@ -71,10 +72,10 @@ Var ObsExe
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "German"
 
-LangString WelcomeText ${LANG_ENGLISH} "This adds a graphics card chooser to OBS.$\r$\n$\r$\nPlease close OBS first, then click Install."
-LangString WelcomeText ${LANG_GERMAN} "Damit kannst du in OBS die Grafikkarte auswählen.$\r$\n$\r$\nBitte schließe zuerst OBS und klicke dann auf Installieren."
-LangString FinishText ${LANG_ENGLISH} "Done! OBS asks you for the graphics card when it opens.$\r$\n$\r$\nTo change it later, open Tools > Choose graphics card in OBS."
-LangString FinishText ${LANG_GERMAN} "Fertig! Beim Öffnen fragt dich OBS nach der Grafikkarte.$\r$\n$\r$\nSpäter ändern kannst du sie in OBS unter Werkzeuge > Grafikkarte auswählen."
+LangString WelcomeText ${LANG_ENGLISH} "This keeps your stream looking as good as your internet connection allows, and lets you choose the graphics card for OBS.$\r$\n$\r$\nPlease close OBS first, then click Install."
+LangString WelcomeText ${LANG_GERMAN} "Damit sieht dein Stream immer so gut aus, wie es deine Internetverbindung erlaubt. Außerdem kannst du die Grafikkarte für OBS auswählen.$\r$\n$\r$\nBitte schließe zuerst OBS und klicke dann auf Installieren."
+LangString FinishText ${LANG_ENGLISH} "Done! If your PC has two graphics cards, OBS asks you which one to use.$\r$\n$\r$\nThe settings are in OBS under Tools > Stream Tuner."
+LangString FinishText ${LANG_GERMAN} "Fertig! Hat dein PC zwei Grafikkarten, fragt dich OBS, welche es benutzen soll.$\r$\n$\r$\nDie Einstellungen findest du in OBS unter Werkzeuge > Stream Tuner."
 LangString OpenObs ${LANG_ENGLISH} "Open OBS now"
 LangString OpenObs ${LANG_GERMAN} "OBS jetzt öffnen"
 LangString ObsOpen ${LANG_ENGLISH} "OBS is still open. Please close it, then click Retry."

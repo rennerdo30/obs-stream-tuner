@@ -6,6 +6,7 @@
 #include "log.hpp"
 #include "restart.hpp"
 #include "settings.hpp"
+#include "stream-tuner.hpp"
 #include "updater.hpp"
 
 #include <obs-frontend-api.h>
@@ -20,6 +21,8 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QSpinBox>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace {
@@ -28,6 +31,10 @@ constexpr int kDialogWidth = 500;
 constexpr int kSpacing = 12;
 constexpr int kMargin = 18;
 constexpr int kHintIndent = 28;
+constexpr int kSectionSpacing = 10;
+constexpr int kMaximumBitrate = 50000;
+constexpr int kBitrateStep = 500;
+constexpr int kStatusIntervalMs = 500;
 constexpr const char *kRadioStyle = "QRadioButton { spacing: 8px; }";
 
 QString text(const char *key)
@@ -51,6 +58,16 @@ QLabel *wrappedLabel(const QString &content)
 	return label;
 }
 
+QLabel *heading(const QString &content)
+{
+	auto *const label = new QLabel(content);
+	auto font = label->font();
+	font.setBold(true);
+	font.setPointSizeF(font.pointSizeF() * 1.15);
+	label->setFont(font);
+	return label;
+}
+
 class GpuDialog : public QDialog {
 public:
 	explicit GpuDialog(QWidget *parent) : QDialog(parent), gpus(listGpus()), settings(loadSettings())
@@ -62,6 +79,7 @@ public:
 		auto *const layout = new QVBoxLayout(this);
 		layout->setContentsMargins(kMargin, kMargin, kMargin, kMargin);
 		layout->setSpacing(kSpacing);
+		layout->addWidget(heading(text("Section.Gpu")));
 		layout->addWidget(wrappedLabel(text(gpus.size() > 1 ? "Intro" : "OnlyOneGpu")));
 
 		const Gpu *const active = findGpuByLuid(gpus, currentRenderLuid());
@@ -96,6 +114,10 @@ public:
 		adaptGameCapture->setVisible(gpus.size() > 1);
 		layout->addWidget(adaptGameCapture);
 
+		layout->addSpacing(kSectionSpacing);
+		addStreamSection(layout);
+		layout->addSpacing(kSectionSpacing);
+
 		checkForUpdates = new QCheckBox(text("AutoUpdate"));
 		checkForUpdates->setChecked(settings.checkForUpdates);
 		auto *const updateButton = new QPushButton(text("Update.CheckNow"));
@@ -126,6 +148,50 @@ public:
 	}
 
 private:
+	void addStreamSection(QVBoxLayout *layout)
+	{
+		layout->addWidget(heading(text("Section.Stream")));
+		adaptBitrate = new QCheckBox(text("AdaptBitrate"));
+		adaptBitrate->setToolTip(text("AdaptBitrate.Tip"));
+		adaptBitrate->setChecked(settings.adaptBitrate);
+		layout->addWidget(adaptBitrate);
+
+		auto *const label = new QLabel(text("MaximumBitrate"));
+		label->setIndent(kHintIndent);
+		maximumBitrate = new QSpinBox;
+		maximumBitrate->setRange(0, kMaximumBitrate);
+		maximumBitrate->setSingleStep(kBitrateStep);
+		maximumBitrate->setSuffix(" " + text("KilobitsPerSecond"));
+		maximumBitrate->setSpecialValueText(text("MaximumBitrate.Automatic")); // shown for 0
+		maximumBitrate->setValue(settings.maximumBitrate);
+		maximumBitrate->setToolTip(text("MaximumBitrate.Tip"));
+		maximumBitrate->setEnabled(settings.adaptBitrate);
+		QObject::connect(adaptBitrate, &QCheckBox::toggled, maximumBitrate, &QWidget::setEnabled);
+		auto *const row = new QHBoxLayout;
+		row->addWidget(label);
+		row->addStretch();
+		row->addWidget(maximumBitrate);
+		layout->addLayout(row);
+
+		streamStatus = wrappedLabel({});
+		streamStatus->setIndent(kHintIndent);
+		layout->addWidget(streamStatus);
+		auto *const timer = new QTimer(this);
+		QObject::connect(timer, &QTimer::timeout, this, [this] { updateStreamStatus(); });
+		timer->start(kStatusIntervalMs);
+		updateStreamStatus();
+	}
+
+	void updateStreamStatus()
+	{
+		const TunerStatus status = streamTunerStatus();
+		const char *const key = status.problem    ? status.problem
+					: !status.running ? "Status.NotLive"
+					: status.bitrate < status.maximum ? "Status.Limited"
+									  : "Status.Full";
+		streamStatus->setText(text(key).arg(locale().toString(status.bitrate), locale().toString(status.maximum)));
+	}
+
 	const Gpu *selected() const
 	{
 		const int index = choices.checkedId();
@@ -152,7 +218,15 @@ private:
 			LOG(LOG_INFO, "Chosen graphics card: %s", gpu->name.c_str());
 			saveAdapterIndex(gpu->index);
 		}
+		const bool tunerChanged = settings.adaptBitrate != adaptBitrate->isChecked() ||
+					  settings.maximumBitrate != maximumBitrate->value();
+		settings.adaptBitrate = adaptBitrate->isChecked();
+		settings.maximumBitrate = maximumBitrate->value();
 		saveSettings(settings);
+		if (tunerChanged && obs_frontend_streaming_active()) {
+			stopStreamTuner();
+			startStreamTuner();
+		}
 
 		const Gpu *const active = findGpuById(gpus, activeId);
 		setGameCaptureAdaption(settings.adaptGameCapture && active && !active->mainMonitor);
@@ -172,6 +246,9 @@ private:
 	QButtonGroup choices;
 	QCheckBox *adaptGameCapture = nullptr;
 	QCheckBox *checkForUpdates = nullptr;
+	QCheckBox *adaptBitrate = nullptr;
+	QSpinBox *maximumBitrate = nullptr;
+	QLabel *streamStatus = nullptr;
 	QPushButton *saveButton = nullptr;
 };
 

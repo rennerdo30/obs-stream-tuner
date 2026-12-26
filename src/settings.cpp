@@ -13,6 +13,8 @@ constexpr const char *kGpuName = "GpuName";
 constexpr const char *kAdaptGameCapture = "AdaptGameCapture";
 constexpr const char *kCheckForUpdates = "CheckForUpdates";
 constexpr const char *kIntroShown = "IntroShown";
+constexpr const char *kAdaptBitrate = "AdaptBitrate";
+constexpr const char *kMaximumBitrate = "MaximumBitrate";
 
 config_t *userConfig()
 {
@@ -20,6 +22,7 @@ config_t *userConfig()
 	const Settings defaults;
 	config_set_default_bool(config, kPluginSection, kAdaptGameCapture, defaults.adaptGameCapture);
 	config_set_default_bool(config, kPluginSection, kCheckForUpdates, defaults.checkForUpdates);
+	config_set_default_bool(config, kPluginSection, kAdaptBitrate, defaults.adaptBitrate);
 	return config;
 }
 
@@ -46,6 +49,8 @@ Settings loadSettings()
 	settings.adaptGameCapture = config_get_bool(config, kPluginSection, kAdaptGameCapture);
 	settings.checkForUpdates = config_get_bool(config, kPluginSection, kCheckForUpdates);
 	settings.introShown = config_get_bool(config, kPluginSection, kIntroShown);
+	settings.adaptBitrate = config_get_bool(config, kPluginSection, kAdaptBitrate);
+	settings.maximumBitrate = static_cast<int>(config_get_int(config, kPluginSection, kMaximumBitrate));
 	return settings;
 }
 
@@ -57,6 +62,8 @@ void saveSettings(const Settings &settings)
 	config_set_bool(config, kPluginSection, kAdaptGameCapture, settings.adaptGameCapture);
 	config_set_bool(config, kPluginSection, kCheckForUpdates, settings.checkForUpdates);
 	config_set_bool(config, kPluginSection, kIntroShown, settings.introShown);
+	config_set_bool(config, kPluginSection, kAdaptBitrate, settings.adaptBitrate);
+	config_set_int(config, kPluginSection, kMaximumBitrate, settings.maximumBitrate);
 	save(config);
 }
 

@@ -6,6 +6,7 @@
 #include "restart.hpp"
 #include "settings.hpp"
 #include "slow-capture-warning.hpp"
+#include "stream-tuner.hpp"
 #include "updater.hpp"
 
 #include <obs-frontend-api.h>
@@ -95,14 +96,24 @@ void frontendEvent(enum obs_frontend_event event, void *)
 		// Queued, so that a message box does not hold up OBS itself.
 		QTimer::singleShot(0, mainWindow(), finishedLoading);
 		break;
-	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:
+	case OBS_FRONTEND_EVENT_STREAMING_STARTING:
+		prepareStreamTuner();
+		break;
+	case OBS_FRONTEND_EVENT_STREAMING_STARTED:
+		startStreamTuner();
+		break;
 	case OBS_FRONTEND_EVENT_STREAMING_STOPPED:
+		stopStreamTuner();
+		scheduleSlowCaptureCheck();
+		break;
+	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGED:
 	case OBS_FRONTEND_EVENT_RECORDING_STOPPED:
 	case OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPED:
 	case OBS_FRONTEND_EVENT_VIRTUALCAM_STOPPED:
 		scheduleSlowCaptureCheck();
 		break;
 	case OBS_FRONTEND_EVENT_EXIT:
+		stopStreamTuner();
 		stopSlowCaptureWarning();
 		stopUpdater();
 		break;
@@ -132,13 +143,14 @@ void obs_module_post_load()
 
 void obs_module_unload()
 {
+	stopStreamTuner();
 	stopUpdater();
 	stopGameCaptureAdaption();
 }
 
 const char *obs_module_name()
 {
-	return "GPU Select for OBS";
+	return "Stream Tuner for OBS";
 }
 
 const char *obs_module_description()

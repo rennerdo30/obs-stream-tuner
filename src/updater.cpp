@@ -33,8 +33,8 @@ namespace {
 constexpr const wchar_t *kUserAgent = L"obs-gpu-select/" PLUGIN_VERSION_W;
 // A file in every release. The GitHub API would limit requests per IP address.
 constexpr const wchar_t *kLatestReleaseUrl =
-	L"https://github.com/rennerdo30/obs-gpu-select/releases/latest/download/update.json";
-constexpr const char *kDownloadPrefix = "https://github.com/rennerdo30/obs-gpu-select/releases/download/v";
+	L"https://github.com/rennerdo30/obs-stream-tuner/releases/latest/download/update.json";
+constexpr const char *kDownloadPrefix = "https://github.com/rennerdo30/obs-stream-tuner/releases/download/v";
 constexpr const char *kSetupName = "/obs-gpu-select-setup.exe";
 constexpr const wchar_t *kDownloadName = L"obs-gpu-select-update-setup.exe";
 // Also the longest OBS can be held up when it closes during a request.

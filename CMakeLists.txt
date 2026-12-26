@@ -23,6 +23,8 @@ add_library(${CMAKE_PROJECT_NAME} MODULE)
 target_sources(
   ${CMAKE_PROJECT_NAME}
   PRIVATE
+    src/bitrate-control.cpp
+    src/bitrate-control.hpp
     src/core.cpp
     src/core.hpp
     src/fast-capture.cpp
@@ -45,6 +47,8 @@ target_sources(
     src/sha256.hpp
     src/slow-capture-warning.cpp
     src/slow-capture-warning.hpp
+    src/stream-tuner.cpp
+    src/stream-tuner.hpp
     src/updater.cpp
     src/updater.hpp
 )
@@ -77,8 +81,18 @@ target_link_libraries(core-test PRIVATE bcrypt)
 target_compile_definitions(core-test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 add_test(NAME core COMMAND core-test)
 
+add_executable(bitrate-test tests/bitrate-test.cpp src/bitrate-control.cpp)
+target_include_directories(bitrate-test PRIVATE src)
+add_test(NAME bitrate COMMAND bitrate-test)
+
 # Needs two GPUs, so it is run by hand: see tests/bridge-bench.cpp
 add_executable(bridge-bench EXCLUDE_FROM_ALL tests/bridge-bench.cpp src/frame-bridge.cpp)
 target_include_directories(bridge-bench PRIVATE src)
 target_link_libraries(bridge-bench PRIVATE dxgi d3d11 d3d12)
 target_compile_definitions(bridge-bench PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+
+# Sent to people with NVIDIA cards, see tools/nvidia-test/main.cpp
+add_executable(nvidia-test EXCLUDE_FROM_ALL tools/nvidia-test/main.cpp)
+target_link_libraries(nvidia-test PRIVATE d3d11 dxgi shell32)
+target_compile_definitions(nvidia-test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+set_property(TARGET nvidia-test PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

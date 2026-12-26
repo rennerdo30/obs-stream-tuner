@@ -6,7 +6,7 @@
 LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 STRINGTABLE
 BEGIN
-    IDS_TITLE         "GPU Select for OBS"
+    IDS_TITLE         "Stream Tuner for OBS"
     IDS_CLOSE_OBS     "OBS is still open. Please close it and then choose Retry."
     IDS_RESET_ASK     "Does OBS not start, or is something wrong with the picture?\n\nThis makes OBS use the default graphics card again. Your scenes and settings stay as they are.\n\nReset now?"
     IDS_RESET_DONE    "Done. You can open OBS again."
@@ -20,7 +20,7 @@ END
 LANGUAGE LANG_GERMAN, SUBLANG_GERMAN
 STRINGTABLE
 BEGIN
-    IDS_TITLE         "GPU Select for OBS"
+    IDS_TITLE         "Stream Tuner for OBS"
     IDS_CLOSE_OBS     "OBS ist noch offen. Bitte schließe es und klicke dann auf Wiederholen."
     IDS_RESET_ASK     "Startet OBS nicht mehr oder stimmt etwas mit dem Bild nicht?\n\nHiermit benutzt OBS wieder die Standard-Grafikkarte. Deine Szenen und Einstellungen bleiben, wie sie sind.\n\nJetzt zurücksetzen?"
     IDS_RESET_DONE    "Fertig. Du kannst OBS wieder öffnen."
