@@ -136,7 +136,7 @@ class Encoder {
 public:
 	~Encoder() { close(); }
 
-	NVENCSTATUS open(const Quality &quality)
+	NVENCSTATUS open(const Quality &quality, uint32_t bitrate = kBitrate)
 	{
 		NV_ENC_OPEN_ENCODE_SESSION_EX_PARAMS session{NV_ENC_OPEN_ENCODE_SESSION_EX_PARAMS_VER};
 		session.deviceType = NV_ENC_DEVICE_TYPE_DIRECTX;
@@ -145,7 +145,7 @@ public:
 		NVENCSTATUS status = api.nvEncOpenEncodeSessionEx(&session, &encoder);
 		if (status != NV_ENC_SUCCESS)
 			return status;
-		if ((status = configure(quality, kBitrate)) != NV_ENC_SUCCESS)
+		if ((status = configure(quality, bitrate)) != NV_ENC_SUCCESS)
 			return status;
 		if ((status = api.nvEncInitializeEncoder(encoder, &init)) != NV_ENC_SUCCESS)
 			return status;
@@ -232,6 +232,21 @@ public:
 		return status == NV_ENC_SUCCESS ? collect(waiting.size(), result, out) : status;
 	}
 
+	// What the platform gets once at the start of a stream.
+	std::vector<uint8_t> header()
+	{
+		std::vector<uint8_t> data(512);
+		uint32_t size = 0;
+		NV_ENC_SEQUENCE_PARAM_PAYLOAD payload{NV_ENC_SEQUENCE_PARAM_PAYLOAD_VER};
+		payload.spsppsBuffer = data.data();
+		payload.inBufferSize = uint32_t(data.size());
+		payload.outSPSPPSPayloadSize = &size;
+		if (api.nvEncGetSequenceParams(encoder, &payload) != NV_ENC_SUCCESS)
+			return {};
+		data.resize(size);
+		return data;
+	}
+
 	std::string lastError() const
 	{
 		const char *const text = encoder ? api.nvEncGetLastErrorString(encoder) : nullptr;
@@ -269,6 +284,8 @@ private:
 		config.frameIntervalP = quality.bframes + 1;
 		config.encodeCodecConfig.h264Config.idrPeriod = kGop;
 		config.encodeCodecConfig.h264Config.repeatSPSPPS = 1;
+		config.encodeCodecConfig.h264Config.outputBufferingPeriodSEI = 1; // as OBS does
+		config.encodeCodecConfig.h264Config.outputPictureTimingSEI = 1;
 		NV_ENC_RC_PARAMS &rc = config.rcParams;
 		rc.rateControlMode = NV_ENC_PARAMS_RC_CBR;
 		rc.averageBitRate = rc.maxBitRate = rc.vbvBufferSize = bitrate;
@@ -499,6 +516,52 @@ void testSwap(Picture &picture, const std::wstring &path)
 		std::fclose(out);
 }
 
+std::string toHex(const std::vector<uint8_t> &data)
+{
+	std::string hex;
+	char byte[4];
+	for (const uint8_t value : data) {
+		std::snprintf(byte, sizeof(byte), "%02x", value);
+		hex += byte;
+	}
+	return hex;
+}
+
+// The steps Stream Tuner uses. It can only switch between steps with the same
+// header, with the two B-frames that OBS uses.
+void testSteps(Picture &picture)
+{
+	say("\n4. Passen die Stufen von Stream Tuner zusammen? (gleicher Header = Wechsel im Stream moeglich)");
+	const auto quarter = NV_ENC_TWO_PASS_QUARTER_RESOLUTION, full = NV_ENC_TWO_PASS_FULL_RESOLUTION,
+		   off = NV_ENC_MULTI_PASS_DISABLED;
+	const Quality steps[] = {
+		{"P1", &NV_ENC_PRESET_P1_GUID, off, true, false, 0, 2},
+		{"P3", &NV_ENC_PRESET_P3_GUID, off, true, false, 0, 2},
+		{"P4 + Multipass 1/4", &NV_ENC_PRESET_P4_GUID, quarter, true, false, 0, 2},
+		{"P5 + Multipass 1/4", &NV_ENC_PRESET_P5_GUID, quarter, true, false, 0, 2},
+		{"P6 + Multipass 1/4", &NV_ENC_PRESET_P6_GUID, quarter, true, false, 0, 2},
+		{"P7 + Multipass voll", &NV_ENC_PRESET_P7_GUID, full, true, false, 0, 2},
+	};
+	for (const Quality &quality : steps) {
+		Encoder encoder;
+		Result result;
+		NVENCSTATUS status = encoder.open(quality);
+		const std::vector<uint8_t> header = status == NV_ENC_SUCCESS ? encoder.header() : std::vector<uint8_t>();
+		for (int i = 0; i < kTableFrames && status == NV_ENC_SUCCESS; ++i)
+			status = encoder.encode(picture.draw(i), i, i == 0, result, nullptr);
+		if (status == NV_ENC_SUCCESS)
+			status = encoder.finish(result, nullptr);
+		if (status == NV_ENC_SUCCESS)
+			result.print(quality.name);
+		else
+			say("  %-38s Fehler %d %s", quality.name, status, encoder.lastError().c_str());
+		say("     Header bei 6000: %s", toHex(header).c_str());
+		Encoder slower;
+		if (slower.open(quality, kBitrate / 2) == NV_ENC_SUCCESS)
+			say("     Header bei 3000: %s", toHex(slower.header()).c_str());
+	}
+}
+
 std::wstring besideProgram(const wchar_t *name)
 {
 	std::wstring path(MAX_PATH, L'\0');
@@ -514,13 +577,14 @@ int main()
 	report = _wfopen(reportPath.c_str(), L"w");
 	if (!report)
 		std::printf("Bitte das Programm zuerst aus der ZIP-Datei in einen Ordner ziehen.\n");
-	say("Stream Tuner: NVIDIA-Test. Dauert etwa eine Minute, bitte warten.\n");
+	say("Stream Tuner: NVIDIA-Test. Dauert ein bis zwei Minuten, bitte warten.\n");
 	const bool ready = setUp();
 	if (ready) {
 		Picture picture;
 		testTable(picture);
 		testLive(picture);
 		testSwap(picture, besideProgram(L"NVIDIA-Video.h264"));
+		testSteps(picture);
 	}
 	say("\nFertig.");
 	if (report) {

@@ -14,6 +14,7 @@ constexpr const char *kAdaptGameCapture = "AdaptGameCapture";
 constexpr const char *kCheckForUpdates = "CheckForUpdates";
 constexpr const char *kIntroShown = "IntroShown";
 constexpr const char *kAdaptBitrate = "AdaptBitrate";
+constexpr const char *kAdaptQuality = "AdaptQuality";
 constexpr const char *kMaximumBitrate = "MaximumBitrate";
 constexpr const char *kMicrophoneOffset = "MicrophoneOffset";
 constexpr const char *kGameOffset = "GameOffset";
@@ -26,6 +27,7 @@ config_t *userConfig()
 	config_set_default_bool(config, kPluginSection, kAdaptGameCapture, defaults.adaptGameCapture);
 	config_set_default_bool(config, kPluginSection, kCheckForUpdates, defaults.checkForUpdates);
 	config_set_default_bool(config, kPluginSection, kAdaptBitrate, defaults.adaptBitrate);
+	config_set_default_bool(config, kPluginSection, kAdaptQuality, defaults.adaptQuality);
 	return config;
 }
 
@@ -53,6 +55,7 @@ Settings loadSettings()
 	settings.checkForUpdates = config_get_bool(config, kPluginSection, kCheckForUpdates);
 	settings.introShown = config_get_bool(config, kPluginSection, kIntroShown);
 	settings.adaptBitrate = config_get_bool(config, kPluginSection, kAdaptBitrate);
+	settings.adaptQuality = config_get_bool(config, kPluginSection, kAdaptQuality);
 	settings.maximumBitrate = static_cast<int>(config_get_int(config, kPluginSection, kMaximumBitrate));
 	const auto readInt = [&](const char *key) {
 		return static_cast<int>(config_get_int(config, kPluginSection, key));
@@ -72,6 +75,7 @@ void saveSettings(const Settings &settings)
 	config_set_bool(config, kPluginSection, kCheckForUpdates, settings.checkForUpdates);
 	config_set_bool(config, kPluginSection, kIntroShown, settings.introShown);
 	config_set_bool(config, kPluginSection, kAdaptBitrate, settings.adaptBitrate);
+	config_set_bool(config, kPluginSection, kAdaptQuality, settings.adaptQuality);
 	config_set_int(config, kPluginSection, kMaximumBitrate, settings.maximumBitrate);
 	config_set_int(config, kPluginSection, kMicrophoneOffset, settings.microphoneOffset);
 	config_set_int(config, kPluginSection, kGameOffset, settings.gameOffset);

@@ -31,6 +31,8 @@ target_sources(
     src/bitrate-control.hpp
     src/core.cpp
     src/core.hpp
+    src/encoder-handover.cpp
+    src/encoder-handover.hpp
     src/fast-capture.cpp
     src/fast-capture.hpp
     src/frame-bridge.cpp
@@ -45,6 +47,8 @@ target_sources(
     src/leveler.hpp
     src/log.hpp
     src/plugin-main.cpp
+    src/quality-control.cpp
+    src/quality-control.hpp
     src/restart.cpp
     src/restart.hpp
     src/settings.cpp
@@ -53,6 +57,8 @@ target_sources(
     src/sha256.hpp
     src/slow-capture-warning.cpp
     src/slow-capture-warning.hpp
+    src/stream-header.cpp
+    src/stream-header.hpp
     src/stream-tuner.cpp
     src/stream-tuner.hpp
     src/updater.cpp
@@ -90,6 +96,14 @@ add_test(NAME core COMMAND core-test)
 add_executable(bitrate-test tests/bitrate-test.cpp src/bitrate-control.cpp)
 target_include_directories(bitrate-test PRIVATE src)
 add_test(NAME bitrate COMMAND bitrate-test)
+
+add_executable(quality-test tests/quality-test.cpp src/quality-control.cpp)
+target_include_directories(quality-test PRIVATE src)
+add_test(NAME quality COMMAND quality-test)
+
+add_executable(header-test tests/header-test.cpp src/stream-header.cpp)
+target_include_directories(header-test PRIVATE src)
+add_test(NAME header COMMAND header-test)
 
 add_executable(leveler-test tests/leveler-test.cpp src/leveler.cpp)
 target_include_directories(leveler-test PRIVATE src)

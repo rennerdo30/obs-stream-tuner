@@ -2,7 +2,9 @@
 #include "stream-tuner.hpp"
 
 #include "bitrate-control.hpp"
+#include "encoder-handover.hpp"
 #include "log.hpp"
+#include "quality-control.hpp"
 #include "settings.hpp"
 
 #include <obs-frontend-api.h>
@@ -17,9 +19,11 @@
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
+#include <optional>
 #include <string_view>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -97,6 +101,128 @@ const char *findProblem(obs_output_t *output, obs_encoder_t *encoder)
 	return nullptr;
 }
 
+struct QualityStep {
+	const char *name; // as in the settings of OBS
+	EncoderSettings settings;
+};
+
+// From fast to beautiful. Only settings that leave the structure of the stream
+// alone, so the number of B-frames is not one of them.
+const std::vector<QualityStep> &amdSteps(std::string_view codec)
+{
+	static const std::vector<QualityStep> steps = {{"Speed", {{"preset", "speed"}}},
+						       {"Balanced", {{"preset", "balanced"}}},
+						       {"Quality", {{"preset", "quality"}}}};
+	static const std::vector<QualityStep> av1Steps = {steps[0], steps[1], steps[2],
+							  {"High Quality", {{"preset", "highQuality"}}}};
+	// For other codecs OBS does not know it and would take "balanced".
+	return codec == "av1" ? av1Steps : steps;
+}
+
+const std::vector<QualityStep> &nvidiaSteps()
+{
+	static const std::vector<QualityStep> steps = {{"P1", {{"preset", "p1"}, {"multipass", "disabled"}}},
+						       {"P3", {{"preset", "p3"}, {"multipass", "disabled"}}},
+						       {"P4", {{"preset", "p4"}, {"multipass", "qres"}}},
+						       {"P5", {{"preset", "p5"}, {"multipass", "qres"}}},
+						       {"P6", {{"preset", "p6"}, {"multipass", "qres"}}},
+						       {"P7", {{"preset", "p7"}, {"multipass", "fullres"}}}};
+	return steps;
+}
+
+const std::vector<QualityStep> *qualitySteps(obs_encoder_t *encoder)
+{
+	const std::string_view id = obs_encoder_get_id(encoder);
+	if (id.starts_with("obs_nvenc_"))
+		return &nvidiaSteps();
+	if (id.ends_with("_texture_amf"))
+		return &amdSteps(obs_encoder_get_codec(encoder));
+	return nullptr;
+}
+
+// The step that is closest to what the user set in OBS, without going above it.
+int configuredStep(obs_encoder_t *encoder, const std::vector<QualityStep> &steps)
+{
+	OBSDataAutoRelease settings = obs_encoder_get_settings(encoder);
+	std::string preset = obs_data_get_string(settings, "preset");
+	const auto known = [&] {
+		return std::any_of(steps.begin(), steps.end(),
+				   [&](const QualityStep &step) { return step.settings.front().second == preset; });
+	};
+	if (isNvenc(encoder)) {
+		// p2 is the only one without a step.
+		if (!known() && preset != "p2")
+			preset = "p5";
+	} else if (!known()) {
+		preset = "balanced"; // what OBS takes as well
+	}
+	int found = 0;
+	for (size_t i = 0; i < steps.size(); ++i) {
+		const std::string &name = steps[i].settings.front().second;
+		if (name == preset || (isNvenc(encoder) && name <= preset))
+			found = static_cast<int>(i);
+	}
+	return found;
+}
+
+// Keeps the encoder at the best step the graphics card can manage.
+class QualityLoop {
+public:
+	QualityLoop(obs_encoder_t *encoder, const std::vector<QualityStep> &steps)
+		: encoder(encoder),
+		  steps(steps),
+		  start(configuredStep(encoder, steps)),
+		  control(static_cast<int>(steps.size()), start)
+	{
+	}
+	~QualityLoop()
+	{
+		// For a stream that goes on without this: back to what the user chose.
+		const HandoverStatus now = handoverStatus(encoder);
+		if (now.ready && now.step >= 0 && now.step != start)
+			requestHandover(encoder, start, steps[start].settings);
+		else if (now.pending)
+			withdrawHandover(encoder);
+	}
+
+	void update(double time)
+	{
+		const HandoverStatus now = handoverStatus(encoder);
+		if (!now.ready)
+			return;
+		const int inUse = now.step >= 0 ? now.step : start;
+		name = steps[inUse].name;
+		if (now.rejected >= 0 && now.rejected == control.current() && !now.pending) {
+			LOG(LOG_INFO, "Encoder quality '%s' is not possible in this stream", steps[now.rejected].name);
+			control.reject(now.rejected, inUse);
+		}
+		const uint64_t late = video_output_get_skipped_frames(obs_get_video()) + obs_get_lagged_frames();
+		const int before = control.current();
+		const auto step = control.update({time, now.callShare, now.waitingFrames, late, before != inUse, now.changes});
+		if (step)
+			LOG(LOG_INFO, "Encoder quality '%s' -> '%s' (load %.0f %%, %.1f frames inside, %llu late frames)",
+			    steps[before].name, steps[*step].name, now.callShare * 100, now.waitingFrames,
+			    static_cast<unsigned long long>(late));
+		if (control.current() == inUse) {
+			if (now.pending)
+				withdrawHandover(encoder);
+		} else if (!now.pending || asked != control.current()) {
+			// Also after an interrupted handover or a reconnect.
+			asked = control.current();
+			requestHandover(encoder, asked, steps[asked].settings);
+		}
+	}
+
+	const char *name = "";
+
+private:
+	obs_encoder_t *const encoder;
+	const std::vector<QualityStep> &steps;
+	const int start;
+	QualityControl control;
+	int asked = -1;
+};
+
 struct Job {
 	OBSOutput output;
 	OBSEncoder encoder;
@@ -104,6 +230,8 @@ struct Job {
 	int maximumSetting = 0; // from our settings, 0 = automatic
 	int serviceMaximum = 0; // 0 = none
 	int audio = 0;
+	bool adaptBitrate = false;
+	bool adaptQuality = false;
 
 	BitrateControl::Limits limits(int start) const
 	{
@@ -117,12 +245,53 @@ struct Job {
 	}
 };
 
+// Follows the connection.
+class BitrateLoop {
+public:
+	explicit BitrateLoop(const Job &job) : job(job), control(job.limits(job.configured))
+	{
+		applyBitrate(job.encoder, control.current());
+	}
+	~BitrateLoop()
+	{
+		// The encoder keeps its settings, and the next stream starts with them.
+		applyBitrate(job.encoder, job.configured);
+	}
+
+	void reconnected() { control.reconnected(); }
+	void update(double time)
+	{
+		// OBS applies its own value again when the user saves the settings.
+		if (const int bitrate = intSetting(job.encoder, kBitrate); bitrate != control.current()) {
+			LOG(LOG_INFO, "The bitrate was set to %d kbit/s in OBS", bitrate);
+			job.configured = bitrate;
+			control = BitrateControl(job.limits(std::min(bitrate, control.current())));
+			applyBitrate(job.encoder, control.current());
+		}
+		const double congestion = obs_output_get_congestion(job.output);
+		const int before = control.current();
+		if (const auto bitrate = control.update({time, congestion, obs_output_get_total_bytes(job.output)})) {
+			applyBitrate(job.encoder, *bitrate);
+			LOG(LOG_INFO, "Bitrate %d -> %d kbit/s (congestion %.2f)", before, *bitrate, congestion);
+		}
+	}
+	int current() const { return control.current(); }
+	int maximum() const { return job.limits(0).maximum; }
+
+private:
+	Job job;
+	BitrateControl control;
+};
+
 void run(Job job)
 {
-	const OBSOutput &output = job.output;
-	const OBSEncoder &encoder = job.encoder;
-	BitrateControl control(job.limits(job.configured));
-	applyBitrate(encoder, control.current());
+	std::optional<BitrateLoop> bitrate;
+	std::optional<QualityLoop> quality;
+	if (job.adaptBitrate)
+		bitrate.emplace(job);
+	if (job.adaptQuality)
+		quality.emplace(job.encoder, *qualitySteps(job.encoder));
+
 	bool reconnecting = false;
 	const auto start = Clock::now();
 	auto next = start;
@@ -132,52 +301,46 @@ void run(Job job)
 		if (wake.wait_until(lock, next, [] { return stopping; }))
 			break;
 		// Nothing is sent now, which must not look like a good connection.
-		if (obs_output_reconnecting(output)) {
+		if (obs_output_reconnecting(job.output)) {
 			reconnecting = true;
 			continue;
 		}
-		if (std::exchange(reconnecting, false))
-			control.reconnected();
+		if (std::exchange(reconnecting, false) && bitrate)
+			bitrate->reconnected();
 		lock.unlock();
-
-		// OBS applies its own value again when the user saves the settings.
-		if (const int bitrate = intSetting(encoder, kBitrate); bitrate != control.current()) {
-			LOG(LOG_INFO, "The bitrate was set to %d kbit/s in OBS", bitrate);
-			job.configured = bitrate;
-			control = BitrateControl(job.limits(std::min(bitrate, control.current())));
-			applyBitrate(encoder, control.current());
-		}
-		const BitrateControl::Sample sample{std::chrono::duration<double>(Clock::now() - start).count(),
-						    obs_output_get_congestion(output),
-						    obs_output_get_total_bytes(output)};
-		const int before = control.current();
-		const auto bitrate = control.update(sample);
-		if (bitrate) {
-			applyBitrate(encoder, *bitrate);
-			LOG(LOG_INFO, "Bitrate %d -> %d kbit/s (congestion %.2f)", before, *bitrate, sample.congestion);
-		}
-		const int dropped = obs_output_get_frames_dropped(output);
+		const double time = std::chrono::duration<double>(Clock::now() - start).count();
+		if (bitrate)
+			bitrate->update(time);
+		if (quality)
+			quality->update(time);
+		const int dropped = obs_output_get_frames_dropped(job.output);
 		lock.lock();
-		status.bitrate = control.current();
-		status.maximum = job.limits(0).maximum;
+		if (stopping)
+			break;
+		if (bitrate) {
+			status.bitrate = bitrate->current();
+			status.maximum = bitrate->maximum();
+		}
+		if (quality)
+			status.quality = quality->name;
 		status.dropped = dropped;
 	}
-	lock.unlock();
-	// The encoder keeps its settings, and the next stream starts with them.
-	applyBitrate(encoder, job.configured);
 }
 
 } // namespace
 
 void prepareStreamTuner()
 {
-	if (!loadSettings().adaptBitrate)
+	const Settings settings = loadSettings();
+	OBSOutputAutoRelease output = obs_frontend_get_streaming_output();
+	obs_encoder_t *const encoder = output ? obs_output_get_video_encoder(output) : nullptr;
+	if (settings.adaptQuality && encoder && qualitySteps(encoder) && !installHandover(encoder))
+		LOG(LOG_INFO, "The encoder quality cannot be adapted in this stream");
+	if (!settings.adaptBitrate)
 		return;
 
 	// "Lookahead causes playback issues when bitrate changes mid-stream" (OBS,
 	// which switches it off for its own control as well).
-	OBSOutputAutoRelease output = obs_frontend_get_streaming_output();
-	obs_encoder_t *const encoder = output ? obs_output_get_video_encoder(output) : nullptr;
 	if (encoder && !obs_encoder_active(encoder) && usesLookahead(encoder)) {
 		OBSDataAutoRelease change = obs_data_create();
 		obs_data_set_bool(change, kLookahead, false);
@@ -204,17 +367,25 @@ void startStreamTuner()
 	stopStreamTuner();
 	const Settings settings = loadSettings();
 	OBSOutputAutoRelease output = obs_frontend_get_streaming_output();
-	if (!settings.adaptBitrate || !output)
+	if (!output)
 		return;
 	obs_encoder_t *const encoder = obs_output_get_video_encoder(output);
-	if (const char *const problem = findProblem(output, encoder)) {
+	const char *const problem = settings.adaptBitrate ? findProblem(output, encoder) : nullptr;
+	if (problem)
 		LOG(LOG_INFO, "The bitrate of this stream is not adapted: %s", problem);
-		std::lock_guard lock(mutex);
-		status.problem = problem;
-		return;
-	}
+	const bool qualityPossible = settings.adaptQuality && encoder && !obs_output_get_video_encoder2(output, 1) &&
+				     qualitySteps(encoder);
+	const bool qualityReady = qualityPossible && handoverStatus(encoder).ready;
 
 	Job job;
+	job.adaptBitrate = settings.adaptBitrate && !problem;
+	job.adaptQuality = qualityReady;
+	if (!job.adaptBitrate && !job.adaptQuality) {
+		std::lock_guard lock(mutex);
+		status.problem = problem;
+		status.qualityLater = qualityPossible && !qualityReady;
+		return;
+	}
 	job.output = output.Get();
 	job.encoder = encoder;
 	job.configured = intSetting(encoder, kBitrate);
@@ -227,13 +398,19 @@ void startStreamTuner()
 		job.audio = intSetting(audioEncoder, kBitrate);
 
 	const BitrateControl::Limits limits = job.limits(job.configured);
-	LOG(LOG_INFO, "Adapting the bitrate of '%s': start %d, at most %d, at least %d kbit/s",
-	    obs_encoder_get_id(encoder), limits.start, limits.maximum, limits.minimum);
+	if (job.adaptBitrate)
+		LOG(LOG_INFO, "Adapting the bitrate of '%s': start %d, at most %d, at least %d kbit/s",
+		    obs_encoder_get_id(encoder), limits.start, limits.maximum, limits.minimum);
 	OBSOutputAutoRelease recording = obs_frontend_get_recording_output();
 	if (recording && obs_output_get_video_encoder(recording) == encoder)
 		LOG(LOG_INFO, "Recordings use the encoder of the stream, so their quality changes as well");
 	stopping = false;
-	status = {true, limits.start, limits.maximum, 0, nullptr};
+	status = {};
+	status.running = job.adaptBitrate;
+	status.bitrate = limits.start;
+	status.maximum = limits.maximum;
+	status.problem = problem;
+	status.qualityLater = qualityPossible && !qualityReady;
 	worker = std::thread(run, std::move(job));
 }
 

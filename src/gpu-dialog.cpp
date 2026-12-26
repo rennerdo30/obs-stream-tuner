@@ -38,6 +38,7 @@ constexpr int kSectionSpacing = 10;
 constexpr int kMaximumBitrate = 50000;
 constexpr int kBitrateStep = 500;
 constexpr int kStatusIntervalMs = 500;
+constexpr int kStatusLines = 3;
 constexpr const char *kRadioStyle = "QRadioButton { spacing: 8px; }";
 
 QString text(const char *key)
@@ -185,8 +186,16 @@ private:
 		row->addWidget(maximumBitrate);
 		layout->addLayout(row);
 
+		adaptQuality = new QCheckBox(text("AdaptQuality"));
+		adaptQuality->setToolTip(text("AdaptQuality.Tip"));
+		adaptQuality->setChecked(settings.adaptQuality);
+		layout->addWidget(adaptQuality);
+
 		streamStatus = wrappedLabel({});
 		streamStatus->setIndent(kHintIndent);
+		// The text gets longer while live. Without this the rows above would shrink.
+		streamStatus->setMinimumHeight(streamStatus->fontMetrics().lineSpacing() * kStatusLines + kSpacing);
+		streamStatus->setAlignment(Qt::AlignLeft | Qt::AlignTop);
 		layout->addWidget(streamStatus);
 		auto *const timer = new QTimer(this);
 		QObject::connect(timer, &QTimer::timeout, this, [this] { updateStreamStatus(); });
@@ -201,7 +210,12 @@ private:
 					: !status.running ? "Status.NotLive"
 					: status.bitrate < status.maximum ? "Status.Limited"
 									  : "Status.Full";
-		streamStatus->setText(text(key).arg(locale().toString(status.bitrate), locale().toString(status.maximum)));
+		QString content = text(key).arg(locale().toString(status.bitrate), locale().toString(status.maximum));
+		if (!status.quality.empty())
+			content += "\n" + text("Status.Quality").arg(QString::fromStdString(status.quality));
+		else if (status.qualityLater)
+			content += "\n" + text("Status.QualityLater");
+		streamStatus->setText(content);
 	}
 
 	const Gpu *selected() const
@@ -231,8 +245,10 @@ private:
 			saveAdapterIndex(gpu->index);
 		}
 		const bool tunerChanged = settings.adaptBitrate != adaptBitrate->isChecked() ||
+					  settings.adaptQuality != adaptQuality->isChecked() ||
 					  settings.maximumBitrate != maximumBitrate->value();
 		settings.adaptBitrate = adaptBitrate->isChecked();
+		settings.adaptQuality = adaptQuality->isChecked();
 		settings.maximumBitrate = maximumBitrate->value();
 		audio->save(settings);
 		saveSettings(settings);
@@ -260,6 +276,7 @@ private:
 	QCheckBox *adaptGameCapture = nullptr;
 	QCheckBox *checkForUpdates = nullptr;
 	QCheckBox *adaptBitrate = nullptr;
+	QCheckBox *adaptQuality = nullptr;
 	QSpinBox *maximumBitrate = nullptr;
 	QLabel *streamStatus = nullptr;
 	QPushButton *saveButton = nullptr;

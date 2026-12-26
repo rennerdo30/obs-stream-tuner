@@ -11,6 +11,7 @@ struct Settings {
 	bool checkForUpdates = true;
 	bool introShown = false;
 	bool adaptBitrate = true;
+	bool adaptQuality = true;
 	int maximumBitrate = 0; // kbit/s, 0 = automatic
 	int microphoneOffset = 0; // dB
 	int gameOffset = 0;

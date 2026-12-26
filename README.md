@@ -33,9 +33,24 @@ We streamed moving test video at 6000 kbit/s through a connection that drops to 
 | Frame rate during the bad phase | 14 to 18 fps | 60 fps |
 | Longest freeze | 4.2 s | none |
 
-Good to know:
+## Changes with your graphics card
 
-- It works with constant bitrate (CBR) and RTMP, which is what OBS uses for Twitch, YouTube and most others. If a stream cannot be adapted, the window says why.
+A game starts, and suddenly there is less power left for the stream. While you are live, the plugin watches whether the encoder and OBS keep up.
+
+- **It gets tight:** the encoder switches to faster settings at the next keyframe, before the stream stutters.
+- **There is room again:** it goes back up, to the most beautiful settings the card can manage.
+- **It would not help,** because the frames are late for another reason: the quality stays as it is.
+
+| | Settings it chooses from |
+|---|---|
+| NVIDIA | Presets P1 to P7 with the matching multipass mode |
+| AMD | Speed, Balanced, Quality (High Quality for AV1) |
+
+The encoder, the resolution, the frame rate and the number of B-frames always stay as you set them. In our tests on an AMD card the settings changed every few seconds, also with a bad connection and a heavy game, and no frame was lost by it. **On NVIDIA cards nobody has tried it yet. Please make a test stream first,** for example with *Enable Bandwidth Test Mode* for Twitch in the stream settings of OBS, which nobody sees.
+
+## Good to know
+
+- The bitrate can change with constant bitrate (CBR) and RTMP, which is what OBS uses for Twitch, YouTube and most others. If that is not possible for a stream, the window says why.
 - It takes the place of the option *Dynamically change bitrate to manage congestion* in OBS while you stream.
 - On NVIDIA cards it switches *Look-ahead* off for the stream, because it causes playback problems when the bitrate changes.
 - If your recordings use the encoder of the stream, their quality changes as well. Choose a separate encoder for recordings to avoid that.
@@ -70,6 +85,8 @@ OBS on Windows can run on any graphics card, but has no setting for it. This plu
 **Bitrate:** OBS reports how much video is waiting to be sent, and counts the bytes that got out. [bitrate-control.cpp](src/bitrate-control.cpp) turns that into a bitrate. It knows nothing about OBS, so the [tests](tests/bitrate-test.cpp) can run it against simulated connections.
 
 **Sound:** an audio filter on each source measures its loudness and levels it ([leveler.cpp](src/leveler.cpp), with [tests](tests/leveler-test.cpp)). OBS saves the filters with your scenes.
+
+**Encoder settings:** a running encoder cannot change its preset. The plugin opens a second copy of the same OBS encoder with the new settings, gives both the same frames for a moment, and lets the second one take over exactly at a keyframe ([encoder-handover.cpp](src/encoder-handover.cpp)). If anything does not fit, such as the header of the stream, the first one simply goes on. [quality-control.cpp](src/quality-control.cpp) decides when.
 
 **Graphics card:** OBS reads the number of its graphics card from `AdapterIdx` in the `[Video]` section of `%APPDATA%\obs-studio\user.ini`, but its settings window does not show it. The plugin writes that value. It remembers the card itself, not just the number, so it notices when Windows numbers the cards differently and corrects it.
 

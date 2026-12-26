@@ -21,7 +21,19 @@ Fertig! Ab dem nächsten Stream läuft alles von selbst. Die Einstellungen finde
 - **Dein Upload wird schlechter:** Die Bitrate geht sofort runter, bevor OBS viele Bilder wegwerfen muss.
 - **Dein Upload erholt sich:** Sie geht Schritt für Schritt wieder hoch, bis zum Limit deiner Plattform (bei Twitch 6000 kbit/s).
 
+- **Ein Spiel braucht die Grafikkarte:** Der Encoder nimmt schnellere Einstellungen, bevor der Stream ruckelt. Ist wieder Platz, nimmt er schönere. Encoder, Auflösung und Bildrate bleiben immer gleich.
+
 Im Fenster von Stream Tuner siehst du live, wie gut deine Verbindung gerade ist. Kann ein Stream nicht angepasst werden, steht dort auch, warum.
+
+### Mach zuerst einen Teststream
+
+Mit NVIDIA-Karten hat das Anpassen der Encoder-Einstellungen noch niemand ausprobiert. Mach deshalb vor dem ersten echten Stream einen Test, den niemand sieht:
+
+1. Setze in OBS unter **Einstellungen > Stream** bei Twitch den Haken bei **Bandbreitentestmodus aktivieren**.
+2. Starte den Stream und ein Spiel und lass beides etwa 10 Minuten laufen.
+3. Beende den Stream und **nimm den Haken wieder raus**.
+
+Gibt es dabei ein Problem, schalte im Fenster von Stream Tuner **Encoder-Einstellungen an die Grafikkarte anpassen** aus.
 
 ## Immer die gleiche Lautstärke
 
