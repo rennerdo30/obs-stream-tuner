@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "game-capture.hpp"
 
+#include "fast-capture.hpp"
 #include "log.hpp"
 
 #include <obs-module.h>
@@ -11,6 +12,7 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -19,6 +21,8 @@ constexpr const char *kCompatibilityKey = "sli_compatibility"; // name used by O
 constexpr const char *kSetByUsKey = "obs_gpu_select_compatibility";
 
 std::atomic<bool> adaptionNeeded = false;
+bool fastCaptureRunning = false; // UI thread only
+bool fastCaptureFailed = false;  // UI thread only
 
 // While OBS loads a scene collection, it restores the private settings only
 // after "source_create" and drops a mark made there. Such sources wait here for
@@ -89,11 +93,32 @@ bool adaptEach(void *, obs_source_t *source)
 	return true;
 }
 
+void useCompatibility(void *)
+{
+	if (std::exchange(fastCaptureFailed, true))
+		return;
+	LOG(LOG_WARNING, "Fast game capture failed, using multi-adapter compatibility until OBS restarts");
+	adaptionNeeded = true;
+	obs_enum_sources(adaptEach, nullptr);
+}
+
+// The fast way if possible, otherwise the compatibility option of OBS.
+void chooseMethod(bool needed)
+{
+	if (needed && !fastCaptureRunning && !fastCaptureFailed) {
+		// Failures arrive on the graphics thread, where sources must not be changed.
+		fastCaptureRunning = startFastCapture([] { obs_queue_task(OBS_TASK_UI, useCompatibility, nullptr, false); });
+	} else if (fastCaptureRunning) {
+		enableFastCapture(needed);
+	}
+	adaptionNeeded = needed && (!fastCaptureRunning || fastCaptureFailed);
+}
+
 } // namespace
 
 void startGameCaptureAdaption(bool needed)
 {
-	adaptionNeeded = needed;
+	chooseMethod(needed);
 	signal_handler_connect(obs_get_signal_handler(), "source_create", sourceCreated, nullptr);
 	signal_handler_connect(obs_get_signal_handler(), "source_load", sourceLoaded, nullptr);
 }
@@ -102,10 +127,11 @@ void stopGameCaptureAdaption()
 {
 	signal_handler_disconnect(obs_get_signal_handler(), "source_create", sourceCreated, nullptr);
 	signal_handler_disconnect(obs_get_signal_handler(), "source_load", sourceLoaded, nullptr);
+	stopFastCapture();
 }
 
 void setGameCaptureAdaption(bool needed)
 {
-	adaptionNeeded = needed;
+	chooseMethod(needed);
 	obs_enum_sources(adaptEach, nullptr);
 }

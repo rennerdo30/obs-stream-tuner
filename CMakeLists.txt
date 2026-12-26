@@ -25,6 +25,10 @@ target_sources(
   PRIVATE
     src/core.cpp
     src/core.hpp
+    src/fast-capture.cpp
+    src/fast-capture.hpp
+    src/frame-bridge.cpp
+    src/frame-bridge.hpp
     src/game-capture.cpp
     src/game-capture.hpp
     src/gpu-dialog.cpp
@@ -44,7 +48,7 @@ target_sources(
 )
 target_link_libraries(
   ${CMAKE_PROJECT_NAME}
-  PRIVATE OBS::libobs OBS::obs-frontend-api Qt6::Core Qt6::Widgets dxgi d3d11 winhttp bcrypt shell32
+  PRIVATE OBS::libobs OBS::obs-frontend-api Qt6::Core Qt6::Widgets dxgi d3d11 d3d12 winhttp bcrypt shell32
 )
 target_compile_definitions(
   ${CMAKE_PROJECT_NAME}
@@ -70,3 +74,9 @@ target_include_directories(core-test PRIVATE src)
 target_link_libraries(core-test PRIVATE bcrypt)
 target_compile_definitions(core-test PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 add_test(NAME core COMMAND core-test)
+
+# Needs two GPUs, so it is run by hand: see tests/bridge-bench.cpp
+add_executable(bridge-bench EXCLUDE_FROM_ALL tests/bridge-bench.cpp src/frame-bridge.cpp)
+target_include_directories(bridge-bench PRIVATE src)
+target_link_libraries(bridge-bench PRIVATE dxgi d3d11 d3d12)
+target_compile_definitions(bridge-bench PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)

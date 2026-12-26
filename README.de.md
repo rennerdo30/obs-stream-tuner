@@ -19,6 +19,7 @@ Fertig! Später ändern kannst du sie in OBS unter **Werkzeuge > Grafikkarte aus
 ## Gut zu wissen
 
 - **Updates** kommen von selbst: Gibt es eine neue Version, fragt dich OBS beim Start. Ein Klick genügt. Während du streamst oder aufnimmst, wirst du nicht gefragt.
-- **Ruckelt dein Spiel seitdem?** Das Bild muss von einer Karte zur anderen kopiert werden, und das kostet etwas Leistung. Probiere dann die andere Karte aus.
+- **Spielaufnahme:** Benutze einfach die normale *Spielaufnahme*. Das Plugin schickt das Bild auf dem schnellen Weg von Karte zu Karte. Lass die *Multi-Adapter-Kompatibilität* dabei ausgeschaltet.
+- **Ruckelt dein Spiel seitdem?** Das Kopieren kostet trotzdem etwas Leistung. Probiere dann die andere Karte aus.
 - **OBS startet nicht mehr?** Das kann passieren, wenn eine Grafikkarte ausgebaut wurde. Öffne im Startmenü **OBS-Grafikkarte zurücksetzen**.
 - **Encoder:** Welche Karte den Stream kodiert, stellst du weiterhin in OBS unter *Einstellungen > Ausgabe* ein, bei einer NVIDIA-Karte zum Beispiel *NVIDIA NVENC*.

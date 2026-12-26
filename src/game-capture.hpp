@@ -2,9 +2,10 @@
 #pragma once
 
 // OBS game capture shares textures with the game, which only works while both
-// use the same GPU. Its "Multi-adapter Compatibility" option copies the frames
-// instead. These functions switch that option on while OBS renders on another
-// GPU than the main monitor, and back off afterwards.
+// use the same GPU. If they do not ("needed"), this copies the frames between
+// the GPUs with Direct3D 12 (fast-capture.hpp). Where that is not possible, it
+// switches on the slower "Multi-adapter Compatibility" option of OBS, and back
+// off when it is no longer needed.
 
 void startGameCaptureAdaption(bool needed);
 void stopGameCaptureAdaption();

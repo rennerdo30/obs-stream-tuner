@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+
+- Faster game capture with two graphics cards: the picture now goes from card to card with Direct3D 12 instead of through the processor. Your normal game capture sources use it by themselves.
+- In our measurements with a test program (1440p, two AMD cards) the frame rate was about 3 to 10 % higher than with the *Multi-adapter Compatibility* option of OBS. If the fast way does not work on a PC, the plugin uses that option as before.
+
 ## 1.0.0
 
 First release.

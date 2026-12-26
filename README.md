@@ -23,7 +23,8 @@ Needs OBS 31.1 or newer (64-bit) on Windows 10 or 11.
 ## Good to know
 
 - **Updates:** the plugin looks for a new version when OBS starts and installs it with one click. It never asks while you are streaming or recording. You can turn this off in the same window.
-- **Game capture:** if OBS and your main monitor use different cards, OBS can only capture games with its *Multi-adapter Compatibility* option. The plugin switches that on, and off again when it is no longer needed. Copying the picture between the cards costs some performance, so compare your game's frame rate with both cards.
+- **Game capture:** normally OBS can only capture games on its own graphics card, or with its slow *Multi-adapter Compatibility* option. The plugin sends the picture from card to card with Direct3D 12 instead, and your normal game capture sources use that by themselves. If it does not work on your PC, the plugin switches the slow option on, and off again when it is no longer needed. Leave the option off yourself, or the fast way is not used.
+- **Frame rate:** copying the picture still costs a little performance. If a game runs worse than before, try the other card.
 - **OBS does not start any more?** This can happen after a graphics card was removed. Open **Reset OBS graphics card** from the Start menu. (It resets a normal OBS installation, not a portable one.)
 - **Uninstall:** in Windows under *Installed apps*. OBS then uses its default card again.
 - **Encoder:** this chooses where OBS draws the picture. Which card encodes the stream is still set in OBS under *Settings > Output*.
@@ -35,6 +36,8 @@ The update check downloads one small file from GitHub, which sees your IP addres
 ## How it works
 
 OBS reads the number of its graphics card from `AdapterIdx` in the `[Video]` section of `%APPDATA%\obs-studio\user.ini`, but its settings window does not show it. The plugin writes that value. It remembers the card itself, not just the number, so it notices when Windows numbers the cards differently and corrects it.
+
+Game capture opens a texture that the game shares, which fails if OBS uses another card. For that one call inside OBS the plugin steps in and supplies a texture of its own ([fast-capture.cpp](src/fast-capture.cpp)). It is filled through memory that both cards can reach, a Direct3D 12 cross-adapter heap ([frame-bridge.cpp](src/frame-bridge.cpp)). The plugin changes nothing in the game itself; OBS captures it with its own unchanged hook.
 
 ## Build
 
