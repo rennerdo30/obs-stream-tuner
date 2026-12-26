@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include "audio-balance.hpp"
 #include "game-capture.hpp"
 #include "gpu-dialog.hpp"
 #include "gpus.hpp"
@@ -96,6 +97,9 @@ void frontendEvent(enum obs_frontend_event event, void *)
 		// Queued, so that a message box does not hold up OBS itself.
 		QTimer::singleShot(0, mainWindow(), finishedLoading);
 		break;
+	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CHANGING:
+		closeGpuDialog(); // it shows sources that are about to go
+		break;
 	case OBS_FRONTEND_EVENT_STREAMING_STARTING:
 		prepareStreamTuner();
 		break;
@@ -127,6 +131,7 @@ void frontendEvent(enum obs_frontend_event event, void *)
 bool obs_module_load()
 {
 	LOG(LOG_INFO, "Version %s", PLUGIN_VERSION);
+	registerAudioBalance();
 	return true;
 }
 
@@ -135,6 +140,10 @@ void obs_module_post_load()
 	const std::vector<Gpu> gpus = listGpus();
 	const Gpu *const active = findGpuByLuid(gpus, currentRenderLuid());
 	startGameCaptureAdaption(loadSettings().adaptGameCapture && active && !active->mainMonitor);
+	const Settings settings = loadSettings();
+	setAudioOffset(AudioRole::Microphone, settings.microphoneOffset);
+	setAudioOffset(AudioRole::Game, settings.gameOffset);
+	setAudioOffset(AudioRole::Music, settings.musicOffset);
 	startSlowCaptureWarning();
 	obs_frontend_add_event_callback(frontendEvent, nullptr);
 	obs_frontend_add_tools_menu_item(

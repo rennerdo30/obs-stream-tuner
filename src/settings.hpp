@@ -12,6 +12,9 @@ struct Settings {
 	bool introShown = false;
 	bool adaptBitrate = true;
 	int maximumBitrate = 0; // kbit/s, 0 = automatic
+	int microphoneOffset = 0; // dB
+	int gameOffset = 0;
+	int musicOffset = 0;
 };
 
 Settings loadSettings();

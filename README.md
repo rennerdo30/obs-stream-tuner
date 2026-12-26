@@ -1,6 +1,6 @@
 # Stream Tuner for OBS
 
-**Keeps your stream looking as good as your internet connection allows, all the time.** When your upload gets worse in the middle of a stream, viewers see a slightly softer picture instead of stuttering. For streaming PCs with two graphics cards, it also lets you choose the one OBS runs on.
+**Keeps your stream looking as good as your internet connection allows, all the time.** When your upload gets worse in the middle of a stream, viewers see a slightly softer picture instead of stuttering. It also keeps your voice, game and music at the same balance, and on PCs with two graphics cards it lets you choose the one OBS runs on.
 
 ### [⬇ Download for Windows](https://github.com/rennerdo30/obs-stream-tuner/releases/latest/download/obs-gpu-select-setup.exe)
 
@@ -40,6 +40,16 @@ Good to know:
 - On NVIDIA cards it switches *Look-ahead* off for the stream, because it causes playback problems when the bitrate changes.
 - If your recordings use the encoder of the stream, their quality changes as well. Choose a separate encoder for recordings to avoid that.
 
+## The same sound balance in every game
+
+One game is twice as loud as the next. Switch on **Balance the sound automatically** in the *Sound* tab, say which source is your microphone, your game and your music, and the balance stays the same.
+
+- Each source is brought to its own fixed loudness: speech at -16 LUFS, games at -26 and music at -32. Three sliders change that by up to 12 dB.
+- A new game gets its level within a few seconds. Calm scenes stay calm, pauses and the noise of a fan are not pulled up, and sudden loud moments are held back.
+- Nothing gets quieter just because you speak.
+- Leave the volumes in the OBS mixer at 0 dB, they come on top. The tab tells you if they are not.
+- *Desktop Audio* contains everything you hear. To balance game and music separately, add an *Application Audio Capture* for each in OBS.
+
 ## Two graphics cards
 
 OBS on Windows can run on any graphics card, but has no setting for it. This plugin adds one.
@@ -58,6 +68,8 @@ OBS on Windows can run on any graphics card, but has no setting for it. This plu
 ## How it works
 
 **Bitrate:** OBS reports how much video is waiting to be sent, and counts the bytes that got out. [bitrate-control.cpp](src/bitrate-control.cpp) turns that into a bitrate. It knows nothing about OBS, so the [tests](tests/bitrate-test.cpp) can run it against simulated connections.
+
+**Sound:** an audio filter on each source measures its loudness and levels it ([leveler.cpp](src/leveler.cpp), with [tests](tests/leveler-test.cpp)). OBS saves the filters with your scenes.
 
 **Graphics card:** OBS reads the number of its graphics card from `AdapterIdx` in the `[Video]` section of `%APPDATA%\obs-studio\user.ini`, but its settings window does not show it. The plugin writes that value. It remembers the card itself, not just the number, so it notices when Windows numbers the cards differently and corrects it.
 

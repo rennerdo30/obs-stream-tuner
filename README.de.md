@@ -1,6 +1,6 @@
 # Stream Tuner für OBS
 
-**Dein Stream sieht immer so gut aus, wie es deine Internetverbindung gerade erlaubt.** Wird dein Upload mitten im Stream schlechter, sehen deine Zuschauer ein etwas weicheres Bild statt Ruckeln. Hat dein PC zwei Grafikkarten, kannst du außerdem auswählen, auf welcher OBS läuft.
+**Dein Stream sieht immer so gut aus, wie es deine Internetverbindung gerade erlaubt.** Wird dein Upload mitten im Stream schlechter, sehen deine Zuschauer ein etwas weicheres Bild statt Ruckeln. Außerdem bleiben deine Stimme, das Spiel und die Musik immer gleich laut, und bei zwei Grafikkarten kannst du auswählen, auf welcher OBS läuft.
 
 ### [⬇ Herunterladen für Windows](https://github.com/rennerdo30/obs-stream-tuner/releases/latest/download/obs-gpu-select-setup.exe)
 
@@ -22,6 +22,20 @@ Fertig! Ab dem nächsten Stream läuft alles von selbst. Die Einstellungen finde
 - **Dein Upload erholt sich:** Sie geht Schritt für Schritt wieder hoch, bis zum Limit deiner Plattform (bei Twitch 6000 kbit/s).
 
 Im Fenster von Stream Tuner siehst du live, wie gut deine Verbindung gerade ist. Kann ein Stream nicht angepasst werden, steht dort auch, warum.
+
+## Immer die gleiche Lautstärke
+
+Ein Spiel ist doppelt so laut wie das nächste? So bleibt die Balance immer gleich:
+
+![Der Ton-Tab von Stream Tuner](docs/images/sound-de.png)
+
+1. Öffne in OBS **Werkzeuge > Stream Tuner** und dort den Tab **Ton**.
+2. Setze den Haken bei **Ton automatisch ausbalancieren**.
+3. Sag dem Plugin, was dein Mikrofon, dein Spiel und deine Musik ist. Klicke auf **Speichern**.
+
+Bei einem neuen Spiel stimmt die Lautstärke nach wenigen Sekunden. Mit den drei Reglern stellst du ein, wie laut Stimme, Spiel und Musik grundsätzlich sein sollen. Wenn du sprichst, wird nichts von selbst leiser.
+
+**Wichtig:** *Desktop-Audio* enthält alles, was du hörst, also Spiel und Musik zusammen. Um beides einzeln auszubalancieren, füge in OBS für das Spiel und für die Musik je eine *Anwendungsaudioaufnahme* hinzu und schalte *Desktop-Audio* stumm.
 
 ## Gut zu wissen
 

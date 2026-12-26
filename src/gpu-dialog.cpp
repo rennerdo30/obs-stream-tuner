@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "gpu-dialog.hpp"
 
+#include "audio-page.hpp"
 #include "game-capture.hpp"
 #include "gpus.hpp"
 #include "log.hpp"
@@ -22,6 +23,7 @@
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSpinBox>
+#include <QTabWidget>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -30,6 +32,7 @@ namespace {
 constexpr int kDialogWidth = 500;
 constexpr int kSpacing = 12;
 constexpr int kMargin = 18;
+constexpr int kPageMargin = 14;
 constexpr int kHintIndent = 28;
 constexpr int kSectionSpacing = 10;
 constexpr int kMaximumBitrate = 50000;
@@ -76,8 +79,18 @@ public:
 		setAttribute(Qt::WA_DeleteOnClose);
 		setMinimumWidth(kDialogWidth);
 
-		auto *const layout = new QVBoxLayout(this);
-		layout->setContentsMargins(kMargin, kMargin, kMargin, kMargin);
+		auto *const window = new QVBoxLayout(this);
+		window->setContentsMargins(kMargin, kMargin, kMargin, kMargin);
+		window->setSpacing(kSpacing);
+		auto *const tabs = new QTabWidget;
+		auto *const picture = new QWidget;
+		audio = new AudioPage(settings);
+		tabs->addTab(picture, text("Tab.Picture"));
+		tabs->addTab(audio, text("Tab.Sound"));
+		window->addWidget(tabs, 1);
+
+		auto *const layout = new QVBoxLayout(picture);
+		layout->setContentsMargins(kPageMargin, kPageMargin, kPageMargin, kPageMargin);
 		layout->setSpacing(kSpacing);
 		layout->addWidget(heading(text("Section.Gpu")));
 		layout->addWidget(wrappedLabel(text(gpus.size() > 1 ? "Intro" : "OnlyOneGpu")));
@@ -116,7 +129,7 @@ public:
 
 		layout->addSpacing(kSectionSpacing);
 		addStreamSection(layout);
-		layout->addSpacing(kSectionSpacing);
+		layout->addStretch(); // takes spare height, so the rows stay together
 
 		checkForUpdates = new QCheckBox(text("AutoUpdate"));
 		checkForUpdates->setChecked(settings.checkForUpdates);
@@ -125,9 +138,7 @@ public:
 		updates->addWidget(checkForUpdates);
 		updates->addStretch();
 		updates->addWidget(updateButton);
-		layout->addLayout(updates);
-
-		layout->addStretch(); // takes spare height, so the rows stay together
+		window->addLayout(updates);
 
 		auto *const footer = new QHBoxLayout;
 		updateButton->setToolTip(text("Version").arg(PLUGIN_VERSION));
@@ -137,12 +148,13 @@ public:
 		footer->addStretch();
 		footer->addWidget(cancelButton);
 		footer->addWidget(saveButton);
-		layout->addLayout(footer);
+		window->addLayout(footer);
 
 		QObject::connect(&choices, &QButtonGroup::idClicked, this, [this] { updateSaveButton(); });
 		QObject::connect(updateButton, &QPushButton::clicked, this,
 				 [this] { checkForUpdate(parentWidget(), true); });
 		QObject::connect(cancelButton, &QPushButton::clicked, this, &QDialog::reject);
+		QObject::connect(this, &QDialog::rejected, audio, [this] { audio->cancel(); });
 		QObject::connect(saveButton, &QPushButton::clicked, this, [this] { save(); });
 		updateSaveButton();
 	}
@@ -222,6 +234,7 @@ private:
 					  settings.maximumBitrate != maximumBitrate->value();
 		settings.adaptBitrate = adaptBitrate->isChecked();
 		settings.maximumBitrate = maximumBitrate->value();
+		audio->save(settings);
 		saveSettings(settings);
 		if (tunerChanged && obs_frontend_streaming_active()) {
 			stopStreamTuner();
@@ -250,6 +263,7 @@ private:
 	QSpinBox *maximumBitrate = nullptr;
 	QLabel *streamStatus = nullptr;
 	QPushButton *saveButton = nullptr;
+	AudioPage *audio = nullptr;
 };
 
 QPointer<QDialog> openDialog;
@@ -264,4 +278,10 @@ void showGpuDialog()
 	}
 	openDialog->raise();
 	openDialog->activateWindow();
+}
+
+void closeGpuDialog()
+{
+	if (openDialog)
+		openDialog->reject();
 }

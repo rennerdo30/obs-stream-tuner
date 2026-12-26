@@ -23,6 +23,10 @@ add_library(${CMAKE_PROJECT_NAME} MODULE)
 target_sources(
   ${CMAKE_PROJECT_NAME}
   PRIVATE
+    src/audio-balance.cpp
+    src/audio-balance.hpp
+    src/audio-page.cpp
+    src/audio-page.hpp
     src/bitrate-control.cpp
     src/bitrate-control.hpp
     src/core.cpp
@@ -37,6 +41,8 @@ target_sources(
     src/gpu-dialog.hpp
     src/gpus.cpp
     src/gpus.hpp
+    src/leveler.cpp
+    src/leveler.hpp
     src/log.hpp
     src/plugin-main.cpp
     src/restart.cpp
@@ -84,6 +90,11 @@ add_test(NAME core COMMAND core-test)
 add_executable(bitrate-test tests/bitrate-test.cpp src/bitrate-control.cpp)
 target_include_directories(bitrate-test PRIVATE src)
 add_test(NAME bitrate COMMAND bitrate-test)
+
+add_executable(leveler-test tests/leveler-test.cpp src/leveler.cpp)
+target_include_directories(leveler-test PRIVATE src)
+target_compile_definitions(leveler-test PRIVATE NOMINMAX)
+add_test(NAME leveler COMMAND leveler-test)
 
 # Needs two GPUs, so it is run by hand: see tests/bridge-bench.cpp
 add_executable(bridge-bench EXCLUDE_FROM_ALL tests/bridge-bench.cpp src/frame-bridge.cpp)

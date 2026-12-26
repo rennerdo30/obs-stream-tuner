@@ -15,6 +15,9 @@ constexpr const char *kCheckForUpdates = "CheckForUpdates";
 constexpr const char *kIntroShown = "IntroShown";
 constexpr const char *kAdaptBitrate = "AdaptBitrate";
 constexpr const char *kMaximumBitrate = "MaximumBitrate";
+constexpr const char *kMicrophoneOffset = "MicrophoneOffset";
+constexpr const char *kGameOffset = "GameOffset";
+constexpr const char *kMusicOffset = "MusicOffset";
 
 config_t *userConfig()
 {
@@ -51,6 +54,12 @@ Settings loadSettings()
 	settings.introShown = config_get_bool(config, kPluginSection, kIntroShown);
 	settings.adaptBitrate = config_get_bool(config, kPluginSection, kAdaptBitrate);
 	settings.maximumBitrate = static_cast<int>(config_get_int(config, kPluginSection, kMaximumBitrate));
+	const auto readInt = [&](const char *key) {
+		return static_cast<int>(config_get_int(config, kPluginSection, key));
+	};
+	settings.microphoneOffset = readInt(kMicrophoneOffset);
+	settings.gameOffset = readInt(kGameOffset);
+	settings.musicOffset = readInt(kMusicOffset);
 	return settings;
 }
 
@@ -64,6 +73,9 @@ void saveSettings(const Settings &settings)
 	config_set_bool(config, kPluginSection, kIntroShown, settings.introShown);
 	config_set_bool(config, kPluginSection, kAdaptBitrate, settings.adaptBitrate);
 	config_set_int(config, kPluginSection, kMaximumBitrate, settings.maximumBitrate);
+	config_set_int(config, kPluginSection, kMicrophoneOffset, settings.microphoneOffset);
+	config_set_int(config, kPluginSection, kGameOffset, settings.gameOffset);
+	config_set_int(config, kPluginSection, kMusicOffset, settings.musicOffset);
 	save(config);
 }
 

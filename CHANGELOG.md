@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0
+
+- New tab *Sound*: say which source is your microphone, your game and your music, and the plugin keeps them at the same balance, whatever game you start. It is off until you switch it on.
+- Loudness is measured the way people hear it (ITU-R BS.1770). Pauses, background noise and calm scenes are not pulled up, and sudden loud moments are held back.
+- Three sliders set how loud each of them should be.
+
 ## 2.0.0
 
 - New name: *GPU Select for OBS* is now *Stream Tuner for OBS*. Installed versions update as usual.
