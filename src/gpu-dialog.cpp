@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#include "gpu-dialog.hpp"
+
+#include "game-capture.hpp"
+#include "gpus.hpp"
+#include "log.hpp"
+#include "restart.hpp"
+#include "settings.hpp"
+#include "updater.hpp"
+
+#include <obs-frontend-api.h>
+#include <obs-module.h>
+
+#include <QButtonGroup>
+#include <QCheckBox>
+#include <QDialog>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QMessageBox>
+#include <QPointer>
+#include <QPushButton>
+#include <QRadioButton>
+#include <QVBoxLayout>
+
+namespace {
+
+constexpr int kDialogWidth = 500;
+constexpr int kSpacing = 12;
+constexpr int kMargin = 18;
+constexpr int kHintIndent = 28;
+constexpr const char *kRadioStyle = "QRadioButton { spacing: 8px; }";
+
+QString text(const char *key)
+{
+	return QString::fromUtf8(obs_module_text(key));
+}
+
+QString gpuHint(const Gpu &gpu, bool active)
+{
+	const char *const key = gpu.mainMonitor ? "Gpu.MainMonitor"
+				: gpu.hasMonitor ? "Gpu.OtherMonitor"
+						 : "Gpu.NoMonitor";
+	return active ? text("Gpu.Active") + "\n" + text(key) : text(key);
+}
+
+QLabel *wrappedLabel(const QString &content)
+{
+	auto *const label = new QLabel(content);
+	label->setWordWrap(true);
+	label->setTextFormat(Qt::PlainText);
+	return label;
+}
+
+class GpuDialog : public QDialog {
+public:
+	explicit GpuDialog(QWidget *parent) : QDialog(parent), gpus(listGpus()), settings(loadSettings())
+	{
+		setWindowTitle(text("Title"));
+		setAttribute(Qt::WA_DeleteOnClose);
+		setMinimumWidth(kDialogWidth);
+
+		auto *const layout = new QVBoxLayout(this);
+		layout->setContentsMargins(kMargin, kMargin, kMargin, kMargin);
+		layout->setSpacing(kSpacing);
+		layout->addWidget(wrappedLabel(text(gpus.size() > 1 ? "Intro" : "OnlyOneGpu")));
+
+		const Gpu *const active = findGpuByLuid(gpus, currentRenderLuid());
+		const Gpu *chosen = findGpuById(gpus, settings.gpuId);
+		activeId = active ? active->id : "";
+		if (!chosen)
+			chosen = active;
+
+		for (size_t i = 0; i < gpus.size(); ++i) {
+			const Gpu &gpu = gpus[i];
+			// "&" would otherwise mark a keyboard shortcut.
+			auto *const button =
+				new QRadioButton(QString::fromStdString(gpu.name).replace("&", "&&"));
+			auto font = button->font();
+			font.setBold(true);
+			button->setFont(font);
+			button->setStyleSheet(kRadioStyle);
+			button->setChecked(&gpu == chosen);
+			choices.addButton(button, static_cast<int>(i));
+			auto *const hint = wrappedLabel(gpuHint(gpu, &gpu == active));
+			hint->setIndent(kHintIndent);
+			auto *const entry = new QVBoxLayout;
+			entry->setSpacing(2);
+			entry->addWidget(button);
+			entry->addWidget(hint);
+			layout->addLayout(entry);
+		}
+
+		adaptGameCapture = new QCheckBox(text("GameCapture"));
+		adaptGameCapture->setToolTip(text("GameCapture.Tip"));
+		adaptGameCapture->setChecked(settings.adaptGameCapture);
+		adaptGameCapture->setVisible(gpus.size() > 1);
+		layout->addWidget(adaptGameCapture);
+
+		checkForUpdates = new QCheckBox(text("AutoUpdate"));
+		checkForUpdates->setChecked(settings.checkForUpdates);
+		auto *const updateButton = new QPushButton(text("Update.CheckNow"));
+		auto *const updates = new QHBoxLayout;
+		updates->addWidget(checkForUpdates);
+		updates->addStretch();
+		updates->addWidget(updateButton);
+		layout->addLayout(updates);
+
+		layout->addStretch(); // takes spare height, so the rows stay together
+
+		auto *const footer = new QHBoxLayout;
+		updateButton->setToolTip(text("Version").arg(PLUGIN_VERSION));
+		auto *const cancelButton = new QPushButton(text("Cancel"));
+		saveButton = new QPushButton;
+		saveButton->setDefault(true);
+		footer->addStretch();
+		footer->addWidget(cancelButton);
+		footer->addWidget(saveButton);
+		layout->addLayout(footer);
+
+		QObject::connect(&choices, &QButtonGroup::idClicked, this, [this] { updateSaveButton(); });
+		QObject::connect(updateButton, &QPushButton::clicked, this,
+				 [this] { checkForUpdate(parentWidget(), true); });
+		QObject::connect(cancelButton, &QPushButton::clicked, this, &QDialog::reject);
+		QObject::connect(saveButton, &QPushButton::clicked, this, [this] { save(); });
+		updateSaveButton();
+	}
+
+private:
+	const Gpu *selected() const
+	{
+		const int index = choices.checkedId();
+		return index >= 0 ? &gpus[static_cast<size_t>(index)] : nullptr;
+	}
+
+	bool needsRestart() const
+	{
+		const Gpu *const gpu = selected();
+		return gpu && gpu->id != activeId;
+	}
+
+	void updateSaveButton() { saveButton->setText(text(needsRestart() ? "SaveAndRestart" : "Save")); }
+
+	void save()
+	{
+		const Gpu *const gpu = selected();
+		const bool restart = needsRestart();
+		settings.adaptGameCapture = adaptGameCapture->isChecked();
+		settings.checkForUpdates = checkForUpdates->isChecked();
+		if (gpu) {
+			settings.gpuId = gpu->id;
+			settings.gpuName = gpu->name;
+			LOG(LOG_INFO, "Chosen graphics card: %s", gpu->name.c_str());
+			saveAdapterIndex(gpu->index);
+		}
+		saveSettings(settings);
+
+		const Gpu *const active = findGpuById(gpus, activeId);
+		setGameCaptureAdaption(settings.adaptGameCapture && active && !active->mainMonitor);
+
+		accept();
+		if (!restart)
+			return;
+		if (isObsBusy())
+			QMessageBox::information(parentWidget(), text("Title"), text("RestartLater"));
+		else if (!restartObs())
+			QMessageBox::warning(parentWidget(), text("Title"), text("RestartYourself"));
+	}
+
+	std::vector<Gpu> gpus;
+	Settings settings;
+	std::string activeId;
+	QButtonGroup choices;
+	QCheckBox *adaptGameCapture = nullptr;
+	QCheckBox *checkForUpdates = nullptr;
+	QPushButton *saveButton = nullptr;
+};
+
+QPointer<QDialog> openDialog;
+
+} // namespace
+
+void showGpuDialog()
+{
+	if (!openDialog) {
+		openDialog = new GpuDialog(static_cast<QWidget *>(obs_frontend_get_main_window()));
+		openDialog->show();
+	}
+	openDialog->raise();
+	openDialog->activateWindow();
+}

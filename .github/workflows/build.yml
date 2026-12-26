@@ -1,0 +1,77 @@
+name: build
+
+# Every push is built and tested. A version tag (v1.2.3) also publishes the
+# setup as a release, which installed copies then offer as an update.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tag matches the version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $version = (Get-Content buildspec.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -cne "v$version") { throw "Tag $env:GITHUB_REF_NAME does not match version $version" }
+      - name: Configure
+        run: cmake --preset windows-x64
+      - name: Build
+        run: cmake --build --preset windows-x64
+      - name: Unit tests
+        run: ctest --preset windows-x64
+      - name: Package
+        shell: pwsh
+        run: ./scripts/package.ps1 -MakeNsis (./scripts/fetch-nsis.ps1 -Destination "$env:RUNNER_TEMP/nsis")
+      - name: Install, load in OBS, uninstall
+        shell: pwsh
+        run: ./scripts/test-installer.ps1 -Setup (Resolve-Path artifacts/obs-gpu-select-setup.exe)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: setup
+          path: artifacts/obs-gpu-select-setup.exe
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: setup
+          path: dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '$0 == "## " v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          # Installed copies read this file to find updates (src/updater.cpp).
+          jq -n --arg version "$version" \
+            --arg sha256 "$(sha256sum dist/obs-gpu-select-setup.exe | cut -d' ' -f1)" \
+            --argjson size "$(stat -c %s dist/obs-gpu-select-setup.exe)" \
+            '{version: $version, sha256: $sha256, size: $size}' > dist/update.json
+          gh release create "$GITHUB_REF_NAME" dist/obs-gpu-select-setup.exe dist/update.json --verify-tag \
+            --title "GPU Select for OBS $version" --notes-file notes.md
